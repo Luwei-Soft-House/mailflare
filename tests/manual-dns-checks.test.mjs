@@ -155,6 +155,16 @@ test("the Resend receiving MX step accepts any inbound-smtp record when Resend l
 	assert.equal((await mxStep()).ok, false);
 });
 
+test("the Resend receiving MX step accepts Resend's own receive-<region>.forge.rmta.net record", async () => {
+	stubResend([mxRecord("receive-sae1.forge.rmta.net")]);
+	answerDns({ "example.com|MX": ["0 receive-sae1.forge.rmta.net."] });
+	assert.equal((await mxStep()).ok, true);
+	stubResend([]);
+	assert.equal((await mxStep()).ok, true, "a published forge receiving MX proves the record when Resend lists none");
+	answerDns({ "example.com|MX": ["10 send.forge.rmta.net."] });
+	assert.equal((await mxStep()).ok, false, "the sending return-path host is not a receiving MX");
+});
+
 test("an MX record Resend verified needs no DNS re-check", async () => {
 	stubResend([mxRecord("inbound-smtp.ap-northeast-1.amazonaws.com", "verified")]);
 	answerDns({});
