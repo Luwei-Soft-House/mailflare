@@ -18,6 +18,7 @@ import { runWithD1Session } from "./src/lib/d1-session-context";
 import { sweepOrphanedRawMail } from "./src/lib/email/raw-sweeper";
 import { processImportJob, sweepImportJobs } from "./src/lib/import/jobs";
 import { isGmailQueueMessage, processGmailQueueMessage, runScheduledGmailSync } from "./src/lib/gmail/sync";
+import { isGoogleCalendarQueueMessage, processGoogleCalendarQueueMessage, runScheduledGoogleCalendarSync } from "./src/lib/google-calendar/sync";
 import { processWebhookRetry, type WebhookRetryMessage } from "./src/lib/email/webhooks";
 import { resolveIncomingMail, forwardMessage } from "./src/lib/email/incoming";
 import { getUserFromSession } from "./src/lib/auth/session";
@@ -138,6 +139,8 @@ export default {
 					await processImportJob(env, { ...msg.body, attempt: msg.attempts });
 				} else if (isGmailQueueMessage(msg.body)) {
 					await processGmailQueueMessage(env, msg.body);
+				} else if (isGoogleCalendarQueueMessage(msg.body)) {
+					await processGoogleCalendarQueueMessage(env, msg.body);
 				} else if (typeof msg.body === "object" && msg.body !== null && (msg.body as { kind?: unknown }).kind === "email.scheduled") {
 					await processOutboundQueue(env, msg.body as OutboundQueueMessage);
 				} else {
@@ -165,6 +168,7 @@ export default {
 		ctx.waitUntil(runCalendarReminders(env, new Date(controller.scheduledTime)));
 		ctx.waitUntil(sweepImportJobs(env, new Date(controller.scheduledTime)));
 		ctx.waitUntil(runScheduledGmailSync(env, new Date(controller.scheduledTime)).catch((error) => console.error("Gmail sync scheduling failed", error)));
+		ctx.waitUntil(runScheduledGoogleCalendarSync(env, new Date(controller.scheduledTime)).catch((error) => console.error("Google Calendar sync scheduling failed", error)));
 		if (controller.cron === "0 2 * * *") ctx.waitUntil(runAccountRetention(env, new Date(controller.scheduledTime)));
 		// Drive trash is emptied once a day, with the 02:00 UTC cron; the 5-minute cron is for queue-like upkeep.
 		if (controller.cron === "0 2 * * *") ctx.waitUntil(runDriveTrashRetention(env, new Date(controller.scheduledTime)));
