@@ -20,6 +20,7 @@ Secrets do GitHub Actions:
 | `CLOUDFLARE_API_TOKEN` | sim | deploy (Workers, D1, R2, Queues, Custom Domains) |
 | `MAILFLARE_CF_TOKEN` | recomendado | `CF_TOKEN` do app: DNS Edit, Zone Read, Zone Settings Edit e Email Routing Rules Edit na zona `luwei.com.br`. Sem ele o pipeline reutiliza o token de deploy e emite aviso. |
 | `RESEND_API_KEY` | opcional | também pode ser cadastrado em Admin → Domínios → Resend |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | opcional | chave JSON da conta de serviço Google com delegação em todo o domínio, para caixas vinculadas ao Gmail (ver [google-workspace.md](google-workspace.md)) |
 
 ## Decisão de provedores (2026-11-26)
 

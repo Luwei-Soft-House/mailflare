@@ -9,6 +9,7 @@ import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import { createAuditLogs } from "@/lib/mailboxes/audit";
 import { permanentlyDeleteMessages } from "@/lib/email/permanent-delete";
 import { applySpamFeedback } from "@/lib/spam/feedback";
+import { queueGmailPush } from "@/lib/gmail/sync";
 import type { BulkMessagePayload } from "./types";
 import {
 	getReadValueForBulkAction,
@@ -144,6 +145,7 @@ export async function POST(request: Request) {
 			for (let index = 0; index < normalMessageIds.length; index += MESSAGE_ID_CHUNK) {
 				await db.update(messages).set(values).where(inArray(messages.id, normalMessageIds.slice(index, index + MESSAGE_ID_CHUNK)));
 			}
+			await queueGmailPush(env, normalMessageIds);
 		}
 		return NextResponse.json({ ok: true });
 	}
@@ -151,6 +153,7 @@ export async function POST(request: Request) {
 	for (let index = 0; index < allowedMessageIds.length; index += MESSAGE_ID_CHUNK) {
 		await db.update(messages).set(values).where(inArray(messages.id, allowedMessageIds.slice(index, index + MESSAGE_ID_CHUNK)));
 	}
+	await queueGmailPush(env, allowedMessageIds);
 	await createAuditLogs(env, allowedMessageIds.map((messageId) => ({
 		actorUserId: user.id,
 		messageId,

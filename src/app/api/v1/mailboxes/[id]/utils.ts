@@ -9,7 +9,7 @@ import { getMailboxUpdateValues } from "@/app/api/mailboxes/[id]/utils";
 import { ensureMailboxDomainRouting, removeMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import type { AdminMailboxRouteParams } from "./types";
 
-async function managedMailbox(request: Request, id: string) {
+export async function managedMailbox(request: Request, id: string) {
 	const env = getEnv();
 	const auth = await authenticateAdminApiKey(env, request, "mailboxes");
 	if (!auth) return { env, mailbox: null, error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
@@ -21,7 +21,7 @@ async function managedMailbox(request: Request, id: string) {
 	}).from(mailboxes).innerJoin(users, eq(mailboxes.userId, users.id))
 		.where(and(eq(mailboxes.id, id), or(eq(users.id, auth.userId), eq(users.createdByUserId, auth.userId)))).limit(1);
 	if (!mailbox) return { env, mailbox: null, error: NextResponse.json({ error: "Mailbox not found" }, { status: 404 }) };
-	return { env, mailbox, error: null };
+	return { env, mailbox, actorUserId: auth.userId, error: null };
 }
 
 export async function GET(request: Request, { params }: AdminMailboxRouteParams) {

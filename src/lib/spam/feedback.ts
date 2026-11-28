@@ -6,6 +6,7 @@ import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import type { MailboxAccessLevel } from "@/lib/mailboxes/types";
 import type { SessionUser } from "@/lib/auth/types";
 import { createAuditLog } from "@/lib/mailboxes/audit";
+import { queueGmailPush } from "@/lib/gmail/sync";
 import { buildFingerprint, prepareSpamContent, tokenizeMessage } from "./tokenizer";
 import { getReputationKeys } from "./analyzers/reputation";
 import type { ReputationKey, SpamClassification } from "./types";
@@ -21,6 +22,7 @@ export async function applySpamFeedback(env: CloudflareEnv, user: SessionUser, m
 	const status = classification === "spam" ? "spam" : "received";
 	if (previous?.classification === classification) {
 		await db.update(messages).set({ status, folderId: null }).where(eq(messages.id, messageId));
+		await queueGmailPush(env, [messageId]);
 		return true;
 	}
 
@@ -74,6 +76,7 @@ export async function applySpamFeedback(env: CloudflareEnv, user: SessionUser, m
 	}));
 	statements.push(db.update(messages).set({ status, folderId: null }).where(eq(messages.id, messageId)));
 	await db.batch(statements as never);
+	await queueGmailPush(env, [messageId]);
 	await createAuditLog(env, {
 		actorUserId: user.id,
 		mailboxId: message.mailboxId,

@@ -4,7 +4,8 @@ import { appSettings, domains } from "@/db/schema";
 import { requireAwsConfig } from "@/lib/aws/config";
 import { sendSesEmail } from "@/lib/aws/ses";
 import { getEmailAddress } from "@/lib/email/address";
-import type { OutboundProviderConfig, OutboundProviderMessage, ResendKeyStatus } from "@/lib/email/outbound-provider-types";
+import { sendWithGmail } from "@/lib/gmail/outbound";
+import type { OutboundProviderConfig, OutboundProviderMessage, OutboundProviderResult, ResendKeyStatus } from "@/lib/email/outbound-provider-types";
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
 
@@ -106,7 +107,8 @@ export async function sendThroughProvider(
 	config: OutboundProviderConfig,
 	message: OutboundProviderMessage,
 	idempotencyKey?: string,
-): Promise<{ messageId: string }> {
+): Promise<OutboundProviderResult> {
+	if (config.provider === "gmail") return sendWithGmail(env, config, message);
 	if (config.provider === "resend") return sendWithResend(config.apiKey, message, idempotencyKey);
 	if (config.provider === "ses") return sendSesEmail(config.config, message);
 	const response = await env.EMAIL.send({

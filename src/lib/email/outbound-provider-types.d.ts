@@ -5,7 +5,16 @@ export type SendingProvider = "none" | "cloudflare" | "resend" | "ses";
 export type OutboundProviderConfig =
 	| { provider: "cloudflare" }
 	| { provider: "resend"; apiKey: string }
-	| { provider: "ses"; config: AwsConfig };
+	| { provider: "ses"; config: AwsConfig }
+	/** The sending mailbox is linked to Google Workspace: Gmail sends it and keeps the copy in Sent. */
+	| { provider: "gmail"; googleEmail: string; threadId?: string | null };
+
+export type OutboundProviderResult = {
+	messageId: string;
+	/** Set when Gmail sent the message, so the sync recognises the copy it finds in Sent. */
+	gmailMessageId?: string;
+	gmailThreadId?: string;
+};
 
 export type OutboundProviderAttachment = {
 	filename: string;

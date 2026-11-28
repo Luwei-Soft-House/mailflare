@@ -1,6 +1,6 @@
 import { authFetch } from "@/lib/auth/client";
 import { clearMailboxesCache } from "@/components/mailbox-provider-utils";
-import type { MailboxAliasesResponse, MailboxDetail, MailboxDetailResponse, SharedInboxAccessResponse } from "./types";
+import type { GmailLinkResponse, MailboxAliasesResponse, MailboxDetail, MailboxDetailResponse, SharedInboxAccessResponse } from "./types";
 
 export function getMailboxAddress(mailbox: Pick<MailboxDetail, "localPart" | "hostname">): string {
 	return `${mailbox.localPart}@${mailbox.hostname}`;
@@ -99,4 +99,35 @@ export async function deleteMailbox(id: string): Promise<void> {
 	if (!res.ok) throw new Error(json.error ?? "Failed to delete mailbox");
 
 	clearMailboxesCache();
+}
+
+async function gmailRequest(id: string, init?: RequestInit): Promise<GmailLinkResponse> {
+	const res = await authFetch(`/api/mailboxes/${id}/gmail`, init);
+	const json = (await res.json().catch(() => ({}))) as GmailLinkResponse;
+	if (!res.ok) throw new Error(json.error ?? "Google account request failed");
+	return json;
+}
+
+export function fetchGmailLink(id: string): Promise<GmailLinkResponse> {
+	return gmailRequest(id);
+}
+
+export function linkGmailAccount(id: string, googleEmail: string): Promise<GmailLinkResponse> {
+	return gmailRequest(id, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ action: "link", googleEmail }),
+	});
+}
+
+export function syncGmailAccount(id: string): Promise<GmailLinkResponse> {
+	return gmailRequest(id, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ action: "sync" }),
+	});
+}
+
+export function unlinkGmailAccount(id: string): Promise<GmailLinkResponse> {
+	return gmailRequest(id, { method: "DELETE" });
 }
