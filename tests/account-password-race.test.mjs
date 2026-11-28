@@ -44,6 +44,12 @@ test("an administrator password reset writes the account fields together", async
 	assert.equal(sqlite.prepare("SELECT display_name FROM mailboxes WHERE user_id='target'").get().display_name, "New Name");
 });
 
+test("an administrator password reset requires a change on the next sign-in", async () => {
+	setup();
+	await update(globalThis.accountPasswordRace.db);
+	assert.equal(row().must_change_password, 1);
+});
+
 test("a concurrent passkey-only conversion keeps its existing error and password", async () => {
 	setup({ concurrent: "UPDATE users SET password_hash='!passkey-only' WHERE id='target'" });
 	await assert.rejects(update(globalThis.accountPasswordRace.db), (error) => error instanceof PasskeyOnlyPasswordError);

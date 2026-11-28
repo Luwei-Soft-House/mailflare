@@ -9,6 +9,8 @@ export type CurrentUser = {
 	name: string;
 	role: "admin" | "user";
 	isPrimaryAdmin: boolean;
+	/** Senha definida pelo administrador: a troca é obrigatória antes de usar o app. */
+	mustChangePassword?: boolean;
 	canManageMailboxes: boolean;
 	canManageDomains: boolean;
 	canManageUsers: boolean;

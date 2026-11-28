@@ -85,6 +85,13 @@
       "when": 1793280382891,
       "tag": "0011_message_invite_response",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1793280382892,
+      "tag": "0012_users_must_change_password",
+      "breakpoints": true
     }
   ]
 }

@@ -36,6 +36,12 @@ export async function loadFixture({ name, entryPoint, mocks }) {
 export function sqliteProxy({ schema = "", beforeQuery, afterQuery } = {}) {
 	const sqlite = new DatabaseSync(":memory:");
 	sqlite.exec(schema);
+	// Hand-written schemas predate users.must_change_password (migration 0088). Adding it after
+	// the positional INSERTs keeps them valid while app writes that set the flag still work.
+	const userColumns = sqlite.prepare("SELECT name FROM pragma_table_info('users')").all().map((row) => row.name);
+	if (userColumns.length && !userColumns.includes("must_change_password")) {
+		sqlite.exec("ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0");
+	}
 	const db = drizzle(async (sql, params, method) => {
 		beforeQuery?.(sql, sqlite);
 		const query = sqlite.prepare(sql);

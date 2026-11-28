@@ -83,7 +83,7 @@ export async function completePasswordReset(
 	// password change or MFA change cannot be overwritten by this request.
 	const [updated] = await db
 		.update(users)
-		.set({ passwordHash: hashPassword(newPassword) })
+		.set({ passwordHash: hashPassword(newPassword), mustChangePassword: false })
 		.where(and(
 			eq(users.id, row.userId),
 			eq(users.passwordHash, row.passwordHash),

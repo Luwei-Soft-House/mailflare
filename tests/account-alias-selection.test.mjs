@@ -257,6 +257,13 @@ test("an internal installation (INTERNAL_TEAM_LICENSE=true) creates accounts wit
 	assert.equal((await f.post("api", { username: "equipe-dois" })).status, 201, "no seat limit");
 });
 
+test("an account created by an administrator must change its password on first sign-in", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await f.post("api", { username: "primeiro-acesso" })).status, 201);
+	const row = f.database.db.prepare("SELECT must_change_password AS flag FROM users WHERE email LIKE 'primeiro-acesso@%'").get();
+	assert.equal(Boolean(row.flag), true);
+});
+
 test("a Pro license creates accounts only while seats remain; Team and unlimited Pro have no limit", async (t) => {
 	const f = await fixture(t);
 	const users = () => f.database.db.prepare("SELECT count(*) AS count FROM users WHERE disabled = 0").get().count;

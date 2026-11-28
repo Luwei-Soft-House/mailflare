@@ -49,6 +49,13 @@ test("changing a password writes it and revokes the other sessions", async () =>
 	assert.equal(globalThis.passwordChangeRace.sessions, 1);
 });
 
+test("changing the password clears the first sign-in requirement", async () => {
+	setup();
+	globalThis.passwordChangeRace.sqlite.exec("UPDATE users SET must_change_password=1");
+	assert.equal((await change()).status, 200);
+	assert.equal(row().must_change_password, 0);
+});
+
 test("a concurrent password removal cannot be overwritten by the change form", async () => {
 	setup({ concurrent: "UPDATE users SET password_hash='!passkey-only' WHERE id='user'" });
 	const response = await change();

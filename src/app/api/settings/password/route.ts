@@ -41,7 +41,7 @@ export async function PATCH(request: Request) {
 	const db = getDb(env);
 	const [updated] = await db
 		.update(users)
-		.set({ passwordHash: hashPassword(parsed.newPassword) })
+		.set({ passwordHash: hashPassword(parsed.newPassword), mustChangePassword: false })
 		.where(and(
 			eq(users.id, user.id),
 			eq(users.passwordHash, user.passwordHash),
@@ -80,6 +80,7 @@ export async function POST(request: Request) {
 	try {
 		const updated = await db.update(users).set({
 			passwordHash: hashPassword(parsed.data.newPassword),
+			mustChangePassword: false,
 			...(parsed.data.requireSecondFactor === undefined ? {} : { requireSecondFactor: parsed.data.requireSecondFactor }),
 		}).where(and(
 			eq(users.id, user.id),

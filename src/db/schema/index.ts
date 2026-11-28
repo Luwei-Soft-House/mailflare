@@ -27,6 +27,8 @@ export const users = sqliteTable("users", {
 	// They own administrator management and can hand the role to another account.
 	isPrimaryAdmin: bool("is_primary_admin").notNull().default(false),
 	disabled: bool("disabled").notNull().default(false),
+	/** Senha definida pelo administrador: a pessoa troca no primeiro acesso. */
+	mustChangePassword: bool("must_change_password").notNull().default(false),
 	canManageMailboxes: bool("can_manage_mailboxes").notNull().default(false),
 	// Capabilities the primary admin grants to other admins.
 	canManageDomains: bool("can_manage_domains").notNull().default(false),

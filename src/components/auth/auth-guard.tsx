@@ -7,6 +7,8 @@ import type { AuthGuardProps } from "./auth-guard-types";
 import { LoadingTransition } from "@/components/loading-transition";
 import { saveUserTimeZonePreference } from "@/lib/time/client";
 
+const FORCE_CHANGE_PATH = "/trocar-senha";
+
 export function AuthGuard({ children, mode = "protected", requireMailbox, requireRole, requirePrimary, requireFeature, allowAuthenticated }: AuthGuardProps) {
 	const pathname = usePathname();
 	const router = useRouter();
@@ -38,6 +40,16 @@ export function AuthGuard({ children, mode = "protected", requireMailbox, requir
 				if (data.user?.id) saveUserTimeZonePreference(data.user.id, data.user.timeZone ?? null);
 				if (mode === "public") {
 					if (!allowAuthenticated) router.replace("/inbox");
+					return;
+				}
+
+				// Senha definida pelo administrador: nenhuma tela protegida abre antes da troca.
+				if (data.user?.mustChangePassword && pathname !== FORCE_CHANGE_PATH) {
+					router.replace(FORCE_CHANGE_PATH);
+					return;
+				}
+				if (!data.user?.mustChangePassword && pathname === FORCE_CHANGE_PATH) {
+					router.replace("/inbox");
 					return;
 				}
 
