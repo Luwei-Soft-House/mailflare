@@ -37,7 +37,7 @@ export async function setupCloudflareReceiving(env: CloudflareEnv, skippedDomain
 		.from(mailboxes)
 		.innerJoin(domains, eq(mailboxes.domainId, domains.id))
 		.where(and(eq(domains.userId, domain.userId), or(eq(mailboxes.domainId, domain.id), eq(mailboxes.useAllDomains, true))));
-	await Promise.allSettled(mailboxRows.map((mailbox) => ensureMailboxDomainRouting(env, db, { ...mailbox, useAllDomains: true })));
+	await Promise.allSettled(mailboxRows.map((mailbox) => ensureMailboxDomainRouting(env, db, mailbox)));
 }
 
 export async function removeCloudflareReceiving(env: CloudflareEnv, domain: DomainRow): Promise<void> {

@@ -161,11 +161,25 @@ export async function getEmailRoutingSettings(
 	);
 }
 
+const EMAIL_ROUTING_RULES_PAGE_SIZE = 50;
+const EMAIL_ROUTING_RULES_MAX_PAGES = 100;
+
+/**
+ * Every routing rule of the zone. The endpoint pages (20 per page by default), so reading only
+ * the first page missed rules that exist: lookups then tried to create them again (409, code
+ * 2014 "Duplicated Zone rule") and cleanups left them behind.
+ */
 export async function listEmailRoutingRules(env: CloudflareEnv, zoneId: string) {
-	return cfRequest<CfEmailRoutingRule[]>(
-		env,
-		`/zones/${zoneId}/email/routing/rules`,
-	);
+	const rules: CfEmailRoutingRule[] = [];
+	for (let page = 1; page <= EMAIL_ROUTING_RULES_MAX_PAGES; page += 1) {
+		const batch = await cfRequest<CfEmailRoutingRule[]>(
+			env,
+			`/zones/${zoneId}/email/routing/rules?page=${page}&per_page=${EMAIL_ROUTING_RULES_PAGE_SIZE}`,
+		);
+		rules.push(...(batch ?? []));
+		if (!batch || batch.length < EMAIL_ROUTING_RULES_PAGE_SIZE) break;
+	}
+	return rules;
 }
 
 export async function deleteEmailRoutingRule(
