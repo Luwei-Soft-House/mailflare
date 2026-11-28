@@ -11,6 +11,8 @@
 	"workers_dev": true,
 	"vars": {
 		"APP_URL": "https://mail.luwei.com.br",
+		// Instalação interna: libera o plano Team (contas e caixas compartilhadas), ver src/lib/installation.ts.
+		"INTERNAL_TEAM_LICENSE": "true",
 	},
 	"keep_vars": true,
 	"compatibility_flags": [

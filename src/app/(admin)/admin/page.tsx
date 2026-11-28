@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SHOW_LICENSE_PAGE } from "@/lib/installation";
 import { BadgeDollarSign, Bot, Globe2, KeyRound, Mail, Palette, Users } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import type { TranslationKey } from "@/lib/i18n/types";
@@ -44,13 +45,13 @@ const sections: AdminSection[] = [
 		icon: Palette,
 		permission: "primary",
 	},
-	{
+	...(SHOW_LICENSE_PAGE ? [{
 		href: "/licenses",
 		titleKey: "admin.nav.licenses",
 		descriptionKey: "admin.section.licenses",
 		icon: BadgeDollarSign,
 		permission: "primary",
-	},
+	} as const] : []),
 	{
 		href: "/accounts",
 		titleKey: "admin.nav.accounts",

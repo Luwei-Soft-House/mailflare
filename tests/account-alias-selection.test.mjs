@@ -242,6 +242,21 @@ test("account creation still enforces admin authorization and the Team license",
 	assert.equal(f.calls.length, 0);
 });
 
+test("an internal installation (INTERNAL_TEAM_LICENSE=true) creates accounts without a commercial license, still admin-only", async (t) => {
+	const f = await fixture(t);
+	const previous = process.env.INTERNAL_TEAM_LICENSE;
+	process.env.INTERNAL_TEAM_LICENSE = "true";
+	t.after(() => {
+		if (previous === undefined) delete process.env.INTERNAL_TEAM_LICENSE;
+		else process.env.INTERNAL_TEAM_LICENSE = previous;
+	});
+	f.database.db.exec("UPDATE license_settings SET state = 'inactive', plan = 'community', seat_limit = 0");
+	assert.equal((await f.post("api", {}, "invalid-test-key")).status, 401);
+	assert.equal((await f.post("dashboard", {}, "invalid-test-session")).status, 403);
+	assert.equal((await f.post("api", { username: "equipe-um" })).status, 201);
+	assert.equal((await f.post("api", { username: "equipe-dois" })).status, 201, "no seat limit");
+});
+
 test("a Pro license creates accounts only while seats remain; Team and unlimited Pro have no limit", async (t) => {
 	const f = await fixture(t);
 	const users = () => f.database.db.prepare("SELECT count(*) AS count FROM users WHERE disabled = 0").get().count;

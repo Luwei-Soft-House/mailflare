@@ -5,6 +5,7 @@ import { useSidebar } from "./sidebar-state";
 import { useShortcuts } from "./shortcuts";
 import { Keyboard } from "@/components/icons";
 import { useLanguage } from "./language-provider";
+import { INSTALLATION_NAME, INTERNAL_INSTALLATION } from "@/lib/installation";
 
 export function SidebarFooter() {
 	const { t } = useLanguage();
@@ -37,6 +38,18 @@ export function SidebarFooter() {
 /** The "Powered by Mailflare vX" credit, shared by the mail and Drive sidebars. */
 export function PoweredBy({ className = "px-1" }: { className?: string }) {
 	const { t } = useLanguage();
+	if (INTERNAL_INSTALLATION) {
+		// Internal installation: name the product, keep a discreet credit to upstream
+		// (AGPL-3.0 work) and do not send the internal hostname to mailflare.co.
+		return (
+			<p className={`${className} text-[11px] text-neutral-500`}>
+				{INSTALLATION_NAME} · {t("navigation.basedOn")}{" "}
+				<a href="https://mailflare.co/" target="_blank" className="hover:underline text-neutral-500" rel="noreferrer">
+					Mailflare v{packageJson.version}
+				</a>
+			</p>
+		);
+	}
 	return (
       <p className={`${className} text-[11px] text-neutral-500`}>
         {t("navigation.poweredBy")}{" "}
