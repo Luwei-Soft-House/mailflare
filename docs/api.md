@@ -36,6 +36,10 @@ The same operations are available to scripts through admin API keys with the `do
 | `DELETE /api/v1/domains/[id]` | Remove a domain and clean up its Cloudflare resources |
 | `GET /api/v1/domains/[id]/dns` | View its routing, sending and authentication DNS status |
 | `POST /api/v1/domains/[id]/dns/setup` | Create a missing record (`{ record: "mx" \| "spf" \| "dkim" \| "dmarc" }`) |
+| `PUT /api/v1/domains/[id]/sending` | Choose the sending provider (`{ provider: "none" \| "resend" \| "ses" }`; Cloudflare sending is set up from the dashboard) |
+| `PUT /api/v1/domains/[id]/receiving` | Choose the receiving provider (`{ provider: "none" \| "cloudflare" \| "resend" \| "ses" }`); DNS is changed only by that provider's setup |
+| `POST /api/v1/domains/[id]/receiving/[provider]` | Run the receiving setup for `cloudflare`, `resend` or `ses` (`{ replaceMx? }`); other MX records answer 409 `MX_CONFLICT` until retried with `replaceMx: true` |
+| `POST /api/v1/domains/[id]/resend` | Create or verify the Resend sending domain (`{ action: "setup" \| "verify" }`) |
 
 `GET /api/v1/domains` returns `{ domains, dns }`, where `dns[id].auth` reports `ok` / `missing` / `unknown` for MX, SPF, DKIM and DMARC. `GET /api/v1/domains/[id]/dns` returns the full audit, including the names queried and the values found. The `setup` route provisions MX/SPF through Email Routing, DKIM through the sending subdomain, and a `v=DMARC1; p=none` TXT for DMARC; on a self-hosted install where DNS is managed manually it returns an error, since Mailflare cannot write the zone.
 
