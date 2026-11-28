@@ -1107,6 +1107,7 @@
 	"update.migrateFailed": "Không thể áp dụng các lần di chuyển cơ sở dữ liệu",
 	"update.title": "Cập nhật ứng dụng",
 	"update.description": "Đồng bộ bản phát hành Mailflare mới nhất và giữ lược đồ cơ sở dữ liệu luôn cập nhật.",
+	"update.descriptionInternal": "Keep the database schema current. This installation deploys only through its own publishing pipeline.",
 	"update.completeConfig": "Hoàn tất cấu hình Cloudflare Worker bắt buộc:",
 	"update.selfHosted": "Hãy cập nhật bản cài đặt tự lưu trữ này bằng cách triển khai image mới hoặc xây dựng lại từ mã nguồn đã cập nhật, rồi tạo lại container.",
 	"update.configured": "Đã cấu hình",

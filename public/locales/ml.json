@@ -1113,6 +1113,7 @@
 	"update.migrateFailed": "ഡാറ്റാബേസ് മൈഗ്രേഷനുകൾ പ്രയോഗിക്കാൻ കഴിഞ്ഞില്ല",
 	"update.title": "ആപ്ലിക്കേഷൻ അപ്ഡേറ്റ്",
 	"update.description": "ഏറ്റവും പുതിയ Mailflare റിലീസ് സമന്വയിപ്പിച്ച് അതിന്റെ ഡാറ്റാബേസ് സ്കീമ കാലികമായി നിലനിർത്തുക.",
+	"update.descriptionInternal": "Keep the database schema current. This installation deploys only through its own publishing pipeline.",
 	"update.completeConfig": "ആവശ്യമായ Cloudflare Worker കോൺഫിഗറേഷൻ പൂർത്തിയാക്കുക:",
 	"update.selfHosted": "പുതിയ ഇമേജ് വിന്യസിച്ചോ അപ്‌ഡേറ്റ് ചെയ്ത സോഴ്‌സിൽ നിന്ന് വീണ്ടും ബിൽഡ് ചെയ്തോ ഈ സ്വയം-ഹോസ്റ്റ് ചെയ്ത ഇൻസ്റ്റലേഷൻ അപ്‌ഡേറ്റ് ചെയ്യുക, തുടർന്ന് കണ്ടെയ്‌നർ വീണ്ടും സൃഷ്ടിക്കുക.",
 	"update.configured": "കോൺഫിഗർ ചെയ്തു",

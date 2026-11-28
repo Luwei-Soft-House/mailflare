@@ -99,7 +99,7 @@ export function AdminUpdateCard() {
 				<div>
 					<CardTitle className="text-base">{t("update.title")}</CardTitle>
 					<p className="mt-1 text-sm text-neutral-500">
-						{t("update.description")}
+						{t(SELF_UPDATE_ENABLED ? "update.description" : "update.descriptionInternal")}
 					</p>
 				</div>
 			</CardHeader>

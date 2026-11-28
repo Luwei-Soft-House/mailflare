@@ -1113,6 +1113,7 @@
 	"update.migrateFailed": "தரவுத்தள இடமாற்றங்களைப் பயன்படுத்த இயலவில்லை",
 	"update.title": "பயன்பாட்டுப் புதுப்பிப்பு",
 	"update.description": "சமீபத்திய Mailflare வெளியீட்டை ஒத்திசைத்து, அதன் தரவுத்தள ஸ்கீமாவைப் புதுப்பித்த நிலையில் வைத்திருக்கவும்.",
+	"update.descriptionInternal": "Keep the database schema current. This installation deploys only through its own publishing pipeline.",
 	"update.completeConfig": "தேவையான Cloudflare Worker உள்ளமைவை முடிக்கவும்:",
 	"update.selfHosted": "புதிய இமேஜை வரிசைப்படுத்தி அல்லது புதுப்பிக்கப்பட்ட மூலக் குறியீட்டிலிருந்து மீண்டும் உருவாக்கி இந்தச் சுயமாக ஹோஸ்ட் செய்யப்பட்ட நிறுவலைப் புதுப்பிக்கவும், பின்னர் கன்டெய்னரை மீண்டும் உருவாக்கவும்.",
 	"update.configured": "உள்ளமைக்கப்பட்டது",

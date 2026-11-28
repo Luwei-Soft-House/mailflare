@@ -1119,6 +1119,7 @@
 	"update.migrateFailed": "Impossible d'appliquer les migrations de la base de données",
 	"update.title": "Mise à jour de l'application",
 	"update.description": "Synchronisez la dernière version de Mailflare et gardez le schéma de sa base de données à jour.",
+	"update.descriptionInternal": "Maintenez le schéma de la base de données à jour. Cette installation est déployée uniquement par son propre pipeline de publication.",
 	"update.completeConfig": "Terminez la configuration requise du Cloudflare Worker :",
 	"update.selfHosted": "Mettez à jour cette installation auto-hébergée en déployant une nouvelle image ou en reconstruisant à partir d'un code source à jour, puis recréez le conteneur.",
 	"update.configured": "Configuré",

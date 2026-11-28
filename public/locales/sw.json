@@ -1113,6 +1113,7 @@
 	"update.migrateFailed": "Imeshindwa kutumia uhamishaji wa hifadhidata",
 	"update.title": "Sasisho la programu",
 	"update.description": "Sawazisha toleo jipya la Mailflare na uweke muundo wa hifadhidata yake kuwa wa kisasa.",
+	"update.descriptionInternal": "Keep the database schema current. This installation deploys only through its own publishing pipeline.",
 	"update.completeConfig": "Kamilisha usanidi unaohitajika wa Cloudflare Worker:",
 	"update.selfHosted": "Sasisha usakinishaji huu unaojiendesha wenyewe kwa kupeleka picha mpya au kujenga upya kutoka kwenye msimbo uliosasishwa, kisha unda upya kontena.",
 	"update.configured": "Imesanidiwa",

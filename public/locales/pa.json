@@ -1113,6 +1113,7 @@
 	"update.migrateFailed": "ਡਾਟਾਬੇਸ ਮਾਈਗ੍ਰੇਸ਼ਨ ਲਾਗੂ ਨਹੀਂ ਕੀਤੇ ਜਾ ਸਕੇ",
 	"update.title": "ਐਪਲੀਕੇਸ਼ਨ ਅੱਪਡੇਟ",
 	"update.description": "ਨਵੀਨਤਮ Mailflare ਰਿਲੀਜ਼ ਨੂੰ ਸਿੰਕ ਕਰੋ ਅਤੇ ਇਸਦੀ ਡਾਟਾਬੇਸ ਸਕੀਮਾ ਨੂੰ ਅੱਪ-ਟੂ-ਡੇਟ ਰੱਖੋ।",
+	"update.descriptionInternal": "Keep the database schema current. This installation deploys only through its own publishing pipeline.",
 	"update.completeConfig": "ਲੋੜੀਂਦੀ Cloudflare Worker ਸੰਰਚਨਾ ਪੂਰੀ ਕਰੋ:",
 	"update.selfHosted": "ਇਸ ਸਵੈ-ਹੋਸਟ ਕੀਤੀ ਸਥਾਪਨਾ ਨੂੰ ਅੱਪਡੇਟ ਕਰਨ ਲਈ ਨਵਾਂ ਇਮੇਜ ਤੈਨਾਤ ਕਰੋ ਜਾਂ ਅੱਪਡੇਟ ਕੀਤੇ ਸਰੋਤ ਤੋਂ ਦੁਬਾਰਾ ਬਣਾਓ, ਫਿਰ ਕੰਟੇਨਰ ਦੁਬਾਰਾ ਬਣਾਓ।",
 	"update.configured": "ਸੰਰਚਿਤ",

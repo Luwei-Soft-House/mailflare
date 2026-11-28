@@ -1113,6 +1113,7 @@
 	"update.migrateFailed": "Databasemigraties toepassen mislukt",
 	"update.title": "Applicatie-update",
 	"update.description": "Synchroniseer de nieuwste Mailflare-release en houd het databaseschema up-to-date.",
+	"update.descriptionInternal": "Keep the database schema current. This installation deploys only through its own publishing pipeline.",
 	"update.completeConfig": "Voltooi de vereiste Cloudflare Worker-configuratie:",
 	"update.selfHosted": "Werk deze zelfgehoste installatie bij door een nieuwe image te implementeren of opnieuw te bouwen vanuit bijgewerkte broncode, en maak de container daarna opnieuw aan.",
 	"update.configured": "Geconfigureerd",

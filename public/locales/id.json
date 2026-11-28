@@ -1107,6 +1107,7 @@
 	"update.migrateFailed": "Tidak dapat menerapkan migrasi database",
 	"update.title": "Pembaruan aplikasi",
 	"update.description": "Sinkronkan rilis Mailflare terbaru dan pertahankan skema database tetap mutakhir.",
+	"update.descriptionInternal": "Keep the database schema current. This installation deploys only through its own publishing pipeline.",
 	"update.completeConfig": "Lengkapi konfigurasi Cloudflare Worker yang diperlukan:",
 	"update.selfHosted": "Perbarui instalasi self-hosted ini dengan men-deploy image baru atau membangun ulang dari sumber yang diperbarui, lalu buat ulang container.",
 	"update.configured": "Terkonfigurasi",

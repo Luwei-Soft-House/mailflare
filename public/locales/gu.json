@@ -1113,6 +1113,7 @@
 	"update.migrateFailed": "ડેટાબેઝ માઇગ્રેશન લાગુ કરી શકાયા નથી",
 	"update.title": "ઍપ્લિકેશન અપડેટ",
 	"update.description": "નવીનતમ Mailflare રિલીઝ સમન્વયિત કરો અને તેનો ડેટાબેઝ સ્કીમા અદ્યતન રાખો.",
+	"update.descriptionInternal": "Keep the database schema current. This installation deploys only through its own publishing pipeline.",
 	"update.completeConfig": "જરૂરી Cloudflare Worker રૂપરેખાંકન પૂર્ણ કરો:",
 	"update.selfHosted": "નવી ઇમેજ ડિપ્લોય કરીને અથવા અપડેટ કરેલા સોર્સમાંથી ફરી બિલ્ડ કરીને આ સ્વ-હોસ્ટેડ ઇન્સ્ટૉલેશન અપડેટ કરો, પછી કન્ટેનર ફરી બનાવો.",
 	"update.configured": "ગોઠવાયેલું",

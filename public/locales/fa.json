@@ -1113,6 +1113,7 @@
 	"update.migrateFailed": "اعمال مهاجرت‌های پایگاه داده ممکن نشد",
 	"update.title": "به‌روزرسانی برنامه",
 	"update.description": "آخرین نسخه Mailflare را همگام کنید و طرح‌واره پایگاه داده را به‌روز نگه دارید.",
+	"update.descriptionInternal": "Keep the database schema current. This installation deploys only through its own publishing pipeline.",
 	"update.completeConfig": "پیکربندی لازم Cloudflare Worker را کامل کنید:",
 	"update.selfHosted": "برای به‌روزرسانی این نصب خودمیزبان، تصویر جدید را مستقر کنید یا از سورس به‌روز دوباره بسازید و سپس کانتینر را دوباره ایجاد کنید.",
 	"update.configured": "پیکربندی شده",

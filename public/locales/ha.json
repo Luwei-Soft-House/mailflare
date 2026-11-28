@@ -1113,6 +1113,7 @@
 	"update.migrateFailed": "Ba a iya aiwatar da canja-canjen bayanai ba",
 	"update.title": "Sabunta manhaja",
 	"update.description": "Daidaita sabuwar fitowar Mailflare kuma kiyaye tsarin bayananta a zamani.",
+	"update.descriptionInternal": "Keep the database schema current. This installation deploys only through its own publishing pipeline.",
 	"update.completeConfig": "Kammala saitin Cloudflare Worker da ake buƙata:",
 	"update.selfHosted": "Sabunta wannan shigarwa da ka karɓi bakunci da kanka ta hanyar tura sabon hoto ko sake gina shi daga tushen da aka sabunta, sannan ka sake ƙirƙirar kwantena.",
 	"update.configured": "An saita",
