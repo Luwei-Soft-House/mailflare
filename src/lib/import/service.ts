@@ -11,7 +11,8 @@ import { getImportMessagePlacement } from "./destination";
 import type { ImportDestination } from "./destination-types";
 import { applyImportHints, getImportMessageHints } from "./message-hints-utils";
 import type { ImportMailboxResult, ImportMessageInput } from "./types";
-import type { GmailImportPlacement } from "./gmail-import-types";
+import type { GmailImportPlacement, ImportedGmailMessage } from "./gmail-import-types";
+import { SYNCABLE_STATUSES } from "@/lib/gmail/sync-utils";
 
 export async function importMessagesToMailbox(
 	env: CloudflareEnv,
@@ -51,12 +52,13 @@ export async function importMessagesToMailbox(
  * Stores one message fetched from a mailbox linked to Gmail through the same path as every
  * other import (parse, threading, raw MIME and attachments in R2, contacts). The Gmail labels
  * decide where it lands instead of an import destination. A message the mailbox already has
- * (matched by Gmail id, then by Message-ID) is only linked to its Gmail id.
+ * (matched by Gmail id, then by Message-ID) is linked to its Gmail id and takes Gmail's
+ * placement; only a newly stored message is returned.
  */
 export async function importGmailMessage(
 	env: CloudflareEnv,
 	input: { userId: string; mailboxId: string; raw: ArrayBuffer; gmail: GmailImportPlacement },
-): Promise<boolean> {
+): Promise<ImportedGmailMessage | null> {
 	return importMessageToMailbox(env, {
 		userId: input.userId,
 		mailboxId: input.mailboxId,
@@ -79,7 +81,7 @@ async function importMessageToMailbox(
 		starred?: boolean;
 		gmail?: GmailImportPlacement;
 	},
-): Promise<boolean> {
+): Promise<ImportedGmailMessage | null> {
 	const db = getDb(env);
 	if (input.gmail) {
 		const [mirrored] = await db
@@ -87,23 +89,33 @@ async function importMessageToMailbox(
 			.from(messages)
 			.where(and(eq(messages.mailboxId, input.mailboxId), eq(messages.gmailMessageId, input.gmail.messageId)))
 			.limit(1);
-		if (mirrored) return false;
+		if (mirrored) return null;
 	}
 	const parsed = await parseRawMime(input.raw);
 	const providerMessageId = parsed.messageId ?? `import:${input.filename}:${input.raw.byteLength}`;
 
 	const [existing] = await db
-		.select({ id: messages.id, read: messages.read, starred: messages.starred })
+		.select({ id: messages.id, read: messages.read, starred: messages.starred, status: messages.status })
 		.from(messages)
 		.where(and(eq(messages.mailboxId, input.mailboxId), eq(messages.providerMessageId, providerMessageId)))
 		.limit(1);
 	if (existing && input.gmail) {
-		// Already here (sent from this app, or received before the link): remember which Gmail copy it is.
+		// Already here (sent from this app, or received before the link): remember which Gmail copy
+		// it is and take Gmail's placement, as a later label change would. Queued, scheduled,
+		// draft and failed sends keep their status, and a copy Gmail only files as sent stays put.
+		const syncable = (SYNCABLE_STATUSES as readonly string[]).includes(existing.status);
+		const keepStatus = !syncable || (input.gmail.status === "sent" && existing.status !== "sent");
 		await db
 			.update(messages)
-			.set({ gmailMessageId: input.gmail.messageId, gmailThreadId: input.gmail.threadId })
+			.set({
+				gmailMessageId: input.gmail.messageId,
+				gmailThreadId: input.gmail.threadId,
+				read: input.gmail.read,
+				starred: input.gmail.starred,
+				...(keepStatus ? {} : { status: input.gmail.status, folderId: input.gmail.folderId }),
+			})
 			.where(and(eq(messages.id, existing.id), isNull(messages.gmailMessageId)));
-		return false;
+		return null;
 	}
 	if (existing) {
 		// Re-imports only add read/starred state, so local changes are never undone.
@@ -112,7 +124,7 @@ async function importMessageToMailbox(
 		if (read !== existing.read || starred !== existing.starred) {
 			await db.update(messages).set({ read, starred }).where(eq(messages.id, existing.id));
 		}
-		return false;
+		return null;
 	}
 
 	const messageId = newId("msg");
@@ -127,6 +139,12 @@ async function importMessageToMailbox(
 	const read = input.gmail?.read ?? input.read ?? hints.read ?? placement.direction === "outbound";
 	const starred = input.gmail?.starred ?? input.starred ?? hints.starred ?? false;
 
+	const threadId = await resolveThreadId(db, {
+		mailboxId: input.mailboxId,
+		messageId: parsed.messageId,
+		inReplyTo: parsed.inReplyTo,
+		references: parsed.references,
+	});
 	await db.insert(messages).values({
 		id: messageId,
 		userId: input.userId,
@@ -146,12 +164,7 @@ async function importMessageToMailbox(
 		status: placement.status,
 		read,
 		starred,
-		threadId: await resolveThreadId(db, {
-			mailboxId: input.mailboxId,
-			messageId: parsed.messageId,
-			inReplyTo: parsed.inReplyTo,
-			references: parsed.references,
-		}),
+		threadId,
 		inReplyTo: parsed.inReplyTo,
 		references: parsed.references.length ? parsed.references.join(" ") : null,
 		...(input.gmail ? { gmailMessageId: input.gmail.messageId, gmailThreadId: input.gmail.threadId } : {}),
@@ -175,7 +188,16 @@ async function importMessageToMailbox(
 		source: placement.direction === "outbound" ? "outbound" : "inbound",
 	}).catch((error) => console.error("Import contact update failed", input.filename, describeImportError(error)));
 
-	return true;
+	return {
+		id: messageId,
+		direction: placement.direction,
+		status: placement.status,
+		fromAddr,
+		toAddr,
+		ccAddr: parsed.ccAddr ?? null,
+		subject: parsed.subject ?? null,
+		threadId,
+	};
 }
 
 /**

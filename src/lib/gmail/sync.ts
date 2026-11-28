@@ -2,11 +2,15 @@ import { and, eq, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { folders, gmailLinks, mailboxes, messages } from "@/db/schema";
 import { isMissingColumnError, isMissingTableError } from "@/lib/database-errors";
+import { buildNewMessageNotification } from "@/lib/email/inbound-notification";
+import { dispatchWebhooks } from "@/lib/email/webhooks";
 import { newId } from "@/lib/ids";
+import type { ImportedGmailMessage } from "@/lib/import/gmail-import-types";
 import { describeImportError, importGmailMessage } from "@/lib/import/service";
+import { getMailboxNotificationUserIds, notifyUsersOfNewMessage } from "@/lib/realtime/utils";
 import { GmailClient, isHistoryExpiredError, isPermanentGmailError } from "./api";
 import { base64UrlDecode } from "./auth-utils";
-import type { GmailLabel, GmailLocalState, GmailQueueMessage, GmailSyncCursor } from "./gmail-types";
+import type { GmailLabel, GmailLocalState, GmailQueueMessage, GmailSyncCursor, GmailSyncWork } from "./gmail-types";
 import {
 	GMAIL_CHUNK_SIZE,
 	GMAIL_HISTORY_PAGE_SIZE,
@@ -14,12 +18,17 @@ import {
 	advanceHistoryCursor,
 	chunkIds,
 	collectHistoryChanges,
+	hasSyncWork,
 	initialSyncQuery,
 	isEmptyLabelPlan,
 	mapGmailLabels,
 	parseSyncCursor,
+	parseSyncStep,
 	planGmailLabelChanges,
 	restartCursor,
+	serializeSyncCursor,
+	settleSyncWork,
+	takeSyncWorkSlice,
 	userLabelMap,
 } from "./sync-utils";
 
@@ -31,17 +40,27 @@ const STALE_SYNC_MS = 15 * 60 * 1000;
 /** Messages per push queue message. */
 const PUSH_BATCH = 25;
 const MAX_ERROR_LENGTH = 500;
+/** Delay before the next step when some messages failed and wait for another attempt. */
+const RETRY_DELAY_SECONDS = 60;
 
 export function isGmailQueueMessage(payload: unknown): payload is GmailQueueMessage {
 	if (typeof payload !== "object" || payload === null) return false;
-	const body = payload as { kind?: unknown; linkId?: unknown; mailboxId?: unknown; messageIds?: unknown };
-	if (body.kind === "gmail.sync") return typeof body.linkId === "string";
+	const body = payload as { kind?: unknown; linkId?: unknown; mailboxId?: unknown; messageIds?: unknown; step?: unknown };
+	if (body.kind === "gmail.sync") return typeof body.linkId === "string" && (body.step === undefined || typeof body.step === "string");
 	if (body.kind === "gmail.push") return typeof body.mailboxId === "string" && Array.isArray(body.messageIds);
 	return false;
 }
 
-export async function enqueueGmailSync(env: CloudflareEnv, linkId: string): Promise<void> {
-	await env.OUTBOUND_QUEUE.send({ kind: "gmail.sync", linkId } satisfies GmailQueueMessage);
+/** A fresh token for the next queued step of a link's sync. */
+export function newGmailSyncStep(): string {
+	return newId("gss");
+}
+
+/** Queues the step `step` of a link's sync; the cursor must already name that step. */
+export async function enqueueGmailSync(env: CloudflareEnv, linkId: string, step: string, delaySeconds = 0): Promise<void> {
+	const message = { kind: "gmail.sync", linkId, step } satisfies GmailQueueMessage;
+	if (delaySeconds > 0) await env.OUTBOUND_QUEUE.send(message, { delaySeconds });
+	else await env.OUTBOUND_QUEUE.send(message);
 }
 
 function errorText(error: unknown): string {
@@ -50,21 +69,32 @@ function errorText(error: unknown): string {
 
 /**
  * Marks a link as syncing unless a chunk is already running, so cron ticks and "sync now"
- * never start two chains. True when the caller should queue the first chunk.
+ * never start two chains. Returns the step token to queue, or null when nothing should be
+ * queued. A stale chain taken over gets a new step, so a late message of the old one is ignored.
  */
-export async function claimGmailSync(env: CloudflareEnv, linkId: string, now = new Date()): Promise<boolean> {
-	const claimed = await getDb(env)
+export async function claimGmailSync(env: CloudflareEnv, linkId: string, now = new Date()): Promise<string | null> {
+	const db = getDb(env);
+	const [link] = await db
+		.select({ syncCursor: gmailLinks.syncCursor, historyId: gmailLinks.historyId })
+		.from(gmailLinks)
+		.where(eq(gmailLinks.id, linkId))
+		.limit(1);
+	if (!link) return null;
+	const step = newGmailSyncStep();
+	const cursor = parseSyncCursor(link.syncCursor);
+	const claimed = await db
 		.update(gmailLinks)
-		.set({ status: "syncing", updatedAt: now })
+		.set({ status: "syncing", syncCursor: serializeSyncCursor(cursor, { step }), updatedAt: now })
 		.where(and(
 			eq(gmailLinks.id, linkId),
+			eq(gmailLinks.syncCursor, link.syncCursor),
 			or(
 				inArray(gmailLinks.status, ["active", "error"]),
 				and(eq(gmailLinks.status, "syncing"), lt(gmailLinks.updatedAt, new Date(now.getTime() - STALE_SYNC_MS))),
 			),
 		))
 		.returning({ id: gmailLinks.id });
-	return claimed.length > 0;
+	return claimed.length > 0 ? step : null;
 }
 
 /** Five-minute cron (worker.ts and the Node scheduler): queues an incremental sync for every link. */
@@ -78,12 +108,13 @@ export async function runScheduledGmailSync(env: CloudflareEnv, now = new Date()
 	}
 	if (!links.length || !(env as { GOOGLE_SERVICE_ACCOUNT_JSON?: string }).GOOGLE_SERVICE_ACCOUNT_JSON) return;
 	for (const link of links) {
-		if (await claimGmailSync(env, link.id, now)) await enqueueGmailSync(env, link.id);
+		const step = await claimGmailSync(env, link.id, now);
+		if (step) await enqueueGmailSync(env, link.id, step);
 	}
 }
 
 export async function processGmailQueueMessage(env: CloudflareEnv, message: GmailQueueMessage): Promise<void> {
-	if (message.kind === "gmail.sync") await runGmailSyncChunk(env, message.linkId);
+	if (message.kind === "gmail.sync") await runGmailSyncChunk(env, message.linkId, message.step);
 	else await pushGmailState(env, message.mailboxId, message.messageIds);
 }
 
@@ -124,74 +155,87 @@ async function localState(context: SyncContext, labelIds: string[] | undefined):
 	return mapGmailLabels(labelIds, hasUserLabel ? await userLabels(context) : new Map());
 }
 
-/** Fetches and stores the messages; failures are per message and do not stop the chunk. */
-async function importGmailMessages(context: SyncContext, ids: string[]): Promise<{ imported: number; errors: string[] }> {
-	let imported = 0;
-	const errors: string[] = [];
-	for (const id of ids) {
-		try {
-			const [known] = await context.db
-				.select({ id: messages.id })
-				.from(messages)
-				.where(and(eq(messages.mailboxId, context.link.mailboxId), eq(messages.gmailMessageId, id)))
-				.limit(1);
-			if (known) continue;
-			const message = await context.client.getRawMessage(id);
-			const state = await localState(context, message.labelIds);
-			if (state.skip || !message.raw) continue;
-			const raw = base64UrlDecode(message.raw);
-			const stored = await importGmailMessage(context.env, {
-				userId: context.ownerUserId,
-				mailboxId: context.link.mailboxId,
-				raw: raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer,
-				gmail: {
-					messageId: message.id,
-					threadId: message.threadId ?? null,
-					direction: state.direction,
-					status: state.status,
-					folderId: await folderIdFor(context, state.folderName),
-					read: state.read,
-					starred: state.starred,
-				},
-			});
-			if (stored) imported += 1;
-		} catch (error) {
-			// A message deleted in Gmail between the listing and the fetch is simply gone.
-			if (isPermanentGmailError(error) && (error as { status?: number }).status === 404) continue;
-			if (isPermanentGmailError(error)) throw error;
-			errors.push(`${id}: ${errorText(error)}`);
-		}
-	}
-	return { imported, errors };
+function isMissingGmailMessage(error: unknown): boolean {
+	return isPermanentGmailError(error) && (error as { status?: number }).status === 404;
 }
 
-/** Applies Gmail's current labels to the local copies. */
-async function applyGmailLabels(context: SyncContext, ids: string[]): Promise<void> {
-	for (const id of ids) {
-		const [local] = await context.db
-			.select({ id: messages.id, status: messages.status })
-			.from(messages)
-			.where(and(eq(messages.mailboxId, context.link.mailboxId), eq(messages.gmailMessageId, id)))
-			.limit(1);
-		if (!local || !(SYNCABLE_STATUSES as readonly string[]).includes(local.status)) continue;
-		let labelIds: string[] | undefined;
-		try {
-			labelIds = (await context.client.getMessageLabels(id)).labelIds;
-		} catch (error) {
-			if (isPermanentGmailError(error) && (error as { status?: number }).status === 404) continue;
-			throw error;
-		}
-		const state = await localState(context, labelIds);
-		await context.db
-			.update(messages)
-			.set({
-				status: state.status === "sent" && local.status !== "sent" ? local.status : state.status,
-				read: state.read,
-				starred: state.starred,
-				folderId: await folderIdFor(context, state.folderName),
-			})
-			.where(eq(messages.id, local.id));
+/** Fetches and stores one message; null when it was already here, is a draft, or is gone. */
+async function importOne(context: SyncContext, id: string): Promise<ImportedGmailMessage | null> {
+	const [known] = await context.db
+		.select({ id: messages.id })
+		.from(messages)
+		.where(and(eq(messages.mailboxId, context.link.mailboxId), eq(messages.gmailMessageId, id)))
+		.limit(1);
+	if (known) return null;
+	const message = await context.client.getRawMessage(id);
+	const state = await localState(context, message.labelIds);
+	if (state.skip || !message.raw) return null;
+	const raw = base64UrlDecode(message.raw);
+	return importGmailMessage(context.env, {
+		userId: context.ownerUserId,
+		mailboxId: context.link.mailboxId,
+		raw: raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer,
+		gmail: {
+			messageId: message.id,
+			threadId: message.threadId ?? null,
+			direction: state.direction,
+			status: state.status,
+			folderId: await folderIdFor(context, state.folderName),
+			read: state.read,
+			starred: state.starred,
+		},
+	});
+}
+
+/**
+ * New mail from the incremental sync gets the same realtime/push notification and
+ * `message.inbound` webhook as mail delivered by the inbound pipeline. Sent copies, spam and
+ * trash do not (see src/lib/email/inbound.ts). Failures are logged: the message is stored.
+ */
+async function announceInbound(context: SyncContext, stored: ImportedGmailMessage): Promise<void> {
+	if (stored.direction !== "inbound" || stored.status === "spam" || stored.status === "trash" || stored.status === "sent") return;
+	const { env, link, ownerUserId } = context;
+	try {
+		const userIds = await getMailboxNotificationUserIds(env, link.mailboxId, ownerUserId);
+		await notifyUsersOfNewMessage(env, userIds, buildNewMessageNotification({
+			messageId: stored.id,
+			mailboxId: link.mailboxId,
+			fromAddr: stored.fromAddr,
+			contact: null,
+			subject: stored.subject,
+		}));
+	} catch (error) {
+		console.error("Gmail new-message notification failed", { messageId: stored.id, error: errorText(error) });
 	}
+	await dispatchWebhooks(env, ownerUserId, "message.inbound", {
+		messageId: stored.id,
+		from: stored.fromAddr,
+		to: stored.toAddr,
+		cc: stored.ccAddr ?? undefined,
+		subject: stored.subject,
+		threadId: stored.threadId,
+	}).catch((error) => console.error("Gmail inbound webhook failed", { messageId: stored.id, error: errorText(error) }));
+}
+
+/** Applies Gmail's current labels to the local copy. */
+async function applyGmailLabels(context: SyncContext, id: string): Promise<void> {
+	const [local] = await context.db
+		.select({ id: messages.id, status: messages.status })
+		.from(messages)
+		.where(and(eq(messages.mailboxId, context.link.mailboxId), eq(messages.gmailMessageId, id)))
+		.limit(1);
+	if (!local || !(SYNCABLE_STATUSES as readonly string[]).includes(local.status)) return;
+	const labelIds = (await context.client.getMessageLabels(id)).labelIds;
+	const state = await localState(context, labelIds);
+	await context.db
+		.update(messages)
+		.set({
+			status: state.status === "sent" && local.status !== "sent" ? local.status : state.status,
+			read: state.read,
+			starred: state.starred,
+			folderId: await folderIdFor(context, state.folderName),
+		})
+		.where(eq(messages.id, local.id));
 }
 
 /** Deleted for good in Gmail: the local copy goes to the trash, where retention removes it. */
@@ -204,40 +248,116 @@ async function trashDeleted(context: SyncContext, ids: string[]): Promise<void> 
 	}
 }
 
-type ChunkResult = { cursor: GmailSyncCursor; historyId: string | null; done: boolean; errors: string[] };
+type WorkOutcome = { work: GmailSyncWork | null; imported: number; errors: string[]; failed: number };
+
+/**
+ * Runs one bounded slice of the pending work. A message that fails for a reason that may go
+ * away (rate limit, Gmail 5xx, a storage error) stays pending for a later step instead of being
+ * lost when the cursor moves on; credentials and permission errors fail the whole step.
+ */
+async function runSyncWork(context: SyncContext, work: GmailSyncWork, options: { announce: boolean }): Promise<WorkOutcome> {
+	const { slice, rest } = takeSyncWorkSlice(work);
+	const failed = { added: [] as string[], relabeled: [] as string[] };
+	const errors: string[] = [];
+	let imported = 0;
+	const attempt = async (id: string, kind: "added" | "relabeled", run: () => Promise<void>) => {
+		try {
+			await run();
+		} catch (error) {
+			// A message deleted in Gmail between the listing and the fetch is simply gone.
+			if (isMissingGmailMessage(error)) return;
+			if (isPermanentGmailError(error)) throw error;
+			failed[kind].push(id);
+			errors.push(`${id}: ${errorText(error)}`);
+		}
+	};
+	for (const id of slice.added) {
+		await attempt(id, "added", async () => {
+			const stored = await importOne(context, id);
+			if (!stored) return;
+			imported += 1;
+			if (options.announce) await announceInbound(context, stored);
+		});
+	}
+	for (const id of slice.relabeled) await attempt(id, "relabeled", () => applyGmailLabels(context, id));
+	await trashDeleted(context, slice.deleted);
+	const settled = settleSyncWork(rest, failed);
+	for (const id of settled.abandoned) errors.push(`${id}: skipped after repeated failures`);
+	if (settled.abandoned.length) console.error("Gmail sync gave up on messages", { linkId: context.link.id, ids: settled.abandoned });
+	return { work: settled.work, imported, errors, failed: failed.added.length + failed.relabeled.length - settled.abandoned.length };
+}
+
+type ChunkResult = { cursor: GmailSyncCursor; historyId: string | null; done: boolean; errors: string[]; retryLater?: boolean };
+
+function withWork<T extends GmailSyncCursor>(cursor: T, work: GmailSyncWork | null): T {
+	const next = { ...cursor };
+	if (work) next.work = work;
+	else delete next.work;
+	return next;
+}
 
 async function runInitialChunk(context: SyncContext, cursor: Extract<GmailSyncCursor, { phase: "initial" }>): Promise<ChunkResult> {
-	const page = await context.client.listMessages({
-		q: initialSyncQuery(),
-		pageToken: cursor.pageToken,
-		maxResults: GMAIL_CHUNK_SIZE,
-		includeSpamTrash: true,
-	});
-	const result = await importGmailMessages(context, (page.messages ?? []).map((message) => message.id));
-	const imported = (cursor.imported ?? 0) + result.imported;
-	if (page.nextPageToken) {
-		return { cursor: { ...cursor, pageToken: page.nextPageToken, imported }, historyId: context.link.historyId, done: false, errors: result.errors };
+	let next = { ...cursor };
+	let work = cursor.work;
+	if (!hasSyncWork(work)) {
+		if (!cursor.listed) {
+			const page = await context.client.listMessages({
+				q: initialSyncQuery(),
+				pageToken: cursor.pageToken,
+				maxResults: GMAIL_CHUNK_SIZE,
+				includeSpamTrash: true,
+			});
+			work = { added: (page.messages ?? []).map((message) => message.id), relabeled: [], deleted: [] };
+			// The ids are kept in the cursor, so the listing can move on before they are stored.
+			next = { ...next, pageToken: page.nextPageToken };
+			if (!page.nextPageToken) {
+				delete next.pageToken;
+				next.listed = true;
+			}
+		} else {
+			work = { added: [], relabeled: [], deleted: [] };
+		}
 	}
-	// Listing done: everything after the profile's history id at link time comes from history.
-	return { cursor: { phase: "incremental" }, historyId: cursor.startHistoryId, done: false, errors: result.errors };
+	// The recent-mail listing fills the mailbox; it is not new mail, so nothing is announced.
+	const outcome = await runSyncWork(context, work, { announce: false });
+	next = withWork({ ...next, imported: (cursor.imported ?? 0) + outcome.imported }, outcome.work);
+	if (!outcome.work && next.listed) {
+		// Listing done: everything after the profile's history id at link time comes from history.
+		return { cursor: { phase: "incremental" }, historyId: cursor.startHistoryId, done: false, errors: outcome.errors };
+	}
+	return { cursor: next, historyId: context.link.historyId, done: false, errors: outcome.errors, retryLater: outcome.failed > 0 };
 }
 
 async function runIncrementalChunk(context: SyncContext, cursor: Extract<GmailSyncCursor, { phase: "incremental" }>): Promise<ChunkResult> {
 	const startHistoryId = context.link.historyId;
 	if (!startHistoryId) return restartFromProfile(context);
-	let page;
-	try {
-		page = await context.client.listHistory({ startHistoryId, pageToken: cursor.pageToken, maxResults: GMAIL_HISTORY_PAGE_SIZE });
-	} catch (error) {
-		if (isHistoryExpiredError(error)) return restartFromProfile(context);
-		throw error;
+	let next = { ...cursor };
+	let work = cursor.work;
+	if (!hasSyncWork(work)) {
+		if (cursor.endHistoryId) {
+			return { cursor: { phase: "incremental" }, historyId: cursor.endHistoryId, done: true, errors: [] };
+		}
+		let page;
+		try {
+			page = await context.client.listHistory({ startHistoryId, pageToken: cursor.pageToken, maxResults: GMAIL_HISTORY_PAGE_SIZE });
+		} catch (error) {
+			if (isHistoryExpiredError(error)) return restartFromProfile(context);
+			throw error;
+		}
+		// `maxResults` bounds history records, not the ids inside them: the ids are queued in the
+		// cursor and worked through a slice per step.
+		work = { ...collectHistoryChanges(page.history), ...(cursor.work?.attempts ? { attempts: cursor.work.attempts } : {}) };
+		const advance = advanceHistoryCursor(startHistoryId, page);
+		next = advance.done
+			? { phase: "incremental", endHistoryId: advance.historyId }
+			: { phase: "incremental", pageToken: (advance.cursor as { pageToken?: string }).pageToken };
 	}
-	const changes = collectHistoryChanges(page.history);
-	const result = await importGmailMessages(context, changes.added);
-	await applyGmailLabels(context, changes.relabeled);
-	await trashDeleted(context, changes.deleted);
-	const next = advanceHistoryCursor(startHistoryId, page);
-	return { cursor: next.cursor, historyId: next.historyId, done: next.done, errors: result.errors };
+	const outcome = await runSyncWork(context, work, { announce: true });
+	next = withWork(next, outcome.work);
+	if (!outcome.work && next.endHistoryId) {
+		return { cursor: { phase: "incremental" }, historyId: next.endHistoryId, done: true, errors: outcome.errors };
+	}
+	return { cursor: next, historyId: startHistoryId, done: false, errors: outcome.errors, retryLater: outcome.failed > 0 };
 }
 
 /** The history id expired (Gmail keeps it about a week): read the recent days again, deduplicated by Gmail id. */
@@ -246,8 +366,13 @@ async function restartFromProfile(context: SyncContext): Promise<ChunkResult> {
 	return { cursor: restartCursor(profile.historyId), historyId: null, done: false, errors: [] };
 }
 
-/** Runs one bounded step of a link's sync and queues the next. Never throws: failures land on the link. */
-export async function runGmailSyncChunk(env: CloudflareEnv, linkId: string): Promise<void> {
+/**
+ * Runs one bounded step of a link's sync and queues the next. Never throws: failures land on
+ * the link. `step` is the token the message was queued with: the queue delivers at least
+ * once, so the step first claims the cursor with a conditional update and a redelivered or
+ * stale message (another step, or a cursor already claimed) changes nothing.
+ */
+export async function runGmailSyncChunk(env: CloudflareEnv, linkId: string, step?: string): Promise<void> {
 	const db = getDb(env);
 	const [row] = await db
 		.select({ link: gmailLinks, ownerUserId: mailboxes.userId })
@@ -257,7 +382,20 @@ export async function runGmailSyncChunk(env: CloudflareEnv, linkId: string): Pro
 		.limit(1);
 	if (!row || row.link.status !== "syncing") return;
 	const { link } = row;
+	const current = parseSyncStep(link.syncCursor);
+	// A message queued before steps existed carries none; it may only start a cursor without one.
+	if (current.claimed || (current.step ?? null) !== (step ?? null)) return;
+	const cursor = parseSyncCursor(link.syncCursor);
+	const claimedCursor = serializeSyncCursor(cursor, { step: current.step, claimed: true });
 	const now = new Date();
+	const claimed = await db
+		.update(gmailLinks)
+		.set({ syncCursor: claimedCursor, updatedAt: now })
+		.where(and(eq(gmailLinks.id, link.id), eq(gmailLinks.status, "syncing"), eq(gmailLinks.syncCursor, link.syncCursor)))
+		.returning({ id: gmailLinks.id });
+	if (!claimed.length) return;
+	const ours = and(eq(gmailLinks.id, link.id), eq(gmailLinks.status, "syncing"), eq(gmailLinks.syncCursor, claimedCursor));
+
 	let result: ChunkResult;
 	try {
 		const context: SyncContext = {
@@ -269,32 +407,35 @@ export async function runGmailSyncChunk(env: CloudflareEnv, linkId: string): Pro
 			labels: null,
 			folderIds: new Map(),
 		};
-		const cursor = parseSyncCursor(link.syncCursor) ?? (link.historyId ? { phase: "incremental" as const } : null);
-		result = cursor === null
+		const position = cursor ?? (link.historyId ? { phase: "incremental" as const } : null);
+		result = position === null
 			? await restartFromProfile(context)
-			: cursor.phase === "initial"
-				? await runInitialChunk(context, cursor)
-				: await runIncrementalChunk(context, cursor);
+			: position.phase === "initial"
+				? await runInitialChunk(context, position)
+				: await runIncrementalChunk(context, position);
 	} catch (error) {
+		// The step is released and the position kept, so the next run resumes where this one started.
 		await db
 			.update(gmailLinks)
-			.set({ status: "error", lastError: errorText(error), updatedAt: now })
-			.where(and(eq(gmailLinks.id, link.id), eq(gmailLinks.status, "syncing")));
+			.set({ status: "error", lastError: errorText(error), syncCursor: serializeSyncCursor(cursor), updatedAt: new Date() })
+			.where(ours);
 		return;
 	}
 
+	const nextStep = result.done ? undefined : newGmailSyncStep();
+	const finished = new Date();
 	const recorded = await db
 		.update(gmailLinks)
 		.set({
-			syncCursor: JSON.stringify(result.cursor),
+			syncCursor: serializeSyncCursor(result.cursor, { step: nextStep }),
 			historyId: result.historyId,
-			updatedAt: now,
+			updatedAt: finished,
 			lastError: result.errors.length ? result.errors.slice(0, 3).join("; ").slice(0, MAX_ERROR_LENGTH) : null,
-			...(result.done ? { status: "active" as const, lastSyncAt: now } : {}),
+			...(result.done ? { status: "active" as const, lastSyncAt: finished } : {}),
 		})
-		.where(and(eq(gmailLinks.id, link.id), eq(gmailLinks.status, "syncing")))
+		.where(ours)
 		.returning({ id: gmailLinks.id });
-	if (recorded.length && !result.done) await enqueueGmailSync(env, link.id);
+	if (recorded.length && nextStep) await enqueueGmailSync(env, link.id, nextStep, result.retryLater ? RETRY_DELAY_SECONDS : 0);
 }
 
 /**
@@ -357,7 +498,10 @@ export async function pushGmailState(env: CloudflareEnv, mailboxId: string, mess
 	for (const row of rows) {
 		try {
 			const current = await client.getMessageLabels(row.gmailMessageId!);
-			if (row.folderName && !labelIdsByName) {
+			// The user labels are needed to file the message under its folder's label, or to take
+			// it out of every folder label when it was archived locally.
+			const needsUserLabels = !!row.folderName || (row.status === "archived" && (current.labelIds ?? []).some((id) => id.startsWith("Label_")));
+			if (needsUserLabels && !labelIdsByName) {
 				labelIdsByName = new Map(((await client.listLabels()).labels ?? []).filter((label: GmailLabel) => label.type === "user").map((label) => [label.name, label.id]));
 			}
 			const plan = planGmailLabelChanges(current.labelIds, row, labelIdsByName ?? new Map());

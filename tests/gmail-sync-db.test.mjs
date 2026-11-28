@@ -68,6 +68,8 @@ function fakeGmail() {
 			["g4", { labelIds: ["DRAFT"], raw: rawMessage("g4", "Rascunho") }],
 		]),
 		history: null,
+		/** Gmail id -> how many more fetches answer 500 (Infinity: always). */
+		failures: new Map(),
 		calls: [],
 	};
 	const fetch = async (input, init = {}) => {
@@ -76,7 +78,7 @@ function fakeGmail() {
 		if (url.hostname === "oauth2.googleapis.com") return Response.json({ access_token: "token", expires_in: 3600 });
 		const path = url.pathname.replace("/gmail/v1/users/me", "");
 		if (path === "/profile") return Response.json({ emailAddress: "ana@luwei.com.br", historyId: state.historyId });
-		if (path === "/labels") return Response.json({ labels: [{ id: "INBOX", name: "INBOX", type: "system" }, { id: "Label_7", name: "Contratos", type: "user" }] });
+		if (path === "/labels") return Response.json({ labels: [{ id: "INBOX", name: "INBOX", type: "system" }, { id: "Label_7", name: "Contratos", type: "user" }, { id: "Label_8", name: "Clientes", type: "user" }] });
 		if (path === "/messages") {
 			const ids = [...state.messages.keys()];
 			const start = Number(url.searchParams.get("pageToken") ?? 0);
@@ -89,6 +91,11 @@ function fakeGmail() {
 			return Response.json(state.history ?? { historyId: state.historyId });
 		}
 		const match = path.match(/^\/messages\/([^/]+)(?:\/(modify|trash|untrash))?$/);
+		const failing = match && state.failures.get(match[1]);
+		if (failing) {
+			state.failures.set(match[1], failing - 1);
+			return Response.json({ error: { code: 500, message: "Backend Error" } }, { status: 500 });
+		}
 		const message = match && state.messages.get(match[1]);
 		if (!message) return Response.json({ error: { code: 404, message: "Not Found" } }, { status: 404 });
 		if (match[2] === "modify") {
@@ -115,8 +122,17 @@ async function setup(t) {
 		.run(JSON.stringify({ phase: "initial", startHistoryId: "500" }), now, now);
 	const queue = [];
 	const objects = new Map();
+	const notifications = [];
 	const env = {
 		DB: database,
+		REALTIME: {
+			getByName: (userId) => ({
+				fetch: async (_url, init) => {
+					notifications.push({ userId, ...JSON.parse(init.body) });
+					return new Response(null, { status: 204 });
+				},
+			}),
+		},
 		GOOGLE_SERVICE_ACCOUNT_JSON: serviceAccount,
 		OUTBOUND_QUEUE: { send: async (message) => queue.push(message) },
 		BUCKET: { put: async (key, value) => objects.set(key, value), delete: async (key) => objects.delete(key) },
@@ -134,14 +150,21 @@ async function setup(t) {
 		}
 	};
 	const link = () => database.db.prepare("SELECT * FROM gmail_links WHERE id = 'gl1'").get();
+	/** The stored position without the queue step token. */
+	const cursor = () => {
+		const position = JSON.parse(link().sync_cursor);
+		delete position.step;
+		delete position.claimed;
+		return position;
+	};
 	const rows = () => database.db.prepare("SELECT gmail_message_id, gmail_thread_id, status, direction, read, starred, folder_id, subject FROM messages ORDER BY gmail_message_id").all();
-	return { database, env, gmail, queue, drain, link, rows, objects };
+	return { database, env, gmail, queue, drain, link, cursor, rows, objects, notifications };
 }
 
 test("the initial import pages through recent mail, maps labels and then follows history", async (t) => {
-	const { env, gmail, queue, drain, link, rows, database } = await setup(t);
+	const { env, gmail, queue, drain, link, cursor, rows, database } = await setup(t);
 	await runGmailSyncChunk(env, "gl1");
-	assert.deepEqual(JSON.parse(link().sync_cursor), { phase: "initial", startHistoryId: "500", pageToken: "2", imported: 2 });
+	assert.deepEqual(cursor(), { phase: "initial", startHistoryId: "500", pageToken: "2", imported: 2 });
 	assert.equal(queue.length, 1);
 	await drain();
 
@@ -160,16 +183,17 @@ test("the initial import pages through recent mail, maps labels and then follows
 	assert.ok(link().last_sync_at);
 
 	// Running again finds nothing new and never duplicates.
-	assert.equal(await claimGmailSync(env, "gl1"), true);
-	assert.equal(await claimGmailSync(env, "gl1"), false, "a running sync is not claimed twice");
-	queue.push({ kind: "gmail.sync", linkId: "gl1" });
+	const step = await claimGmailSync(env, "gl1");
+	assert.match(step, /^gss_/);
+	assert.equal(await claimGmailSync(env, "gl1"), null, "a running sync is not claimed twice");
+	queue.push({ kind: "gmail.sync", linkId: "gl1", step });
 	await drain();
 	assert.equal(rows().length, 3);
 	assert.ok(gmail.state.calls.some((call) => call.startsWith("GET /gmail/v1/users/me/history?startHistoryId=500")));
 });
 
 test("history adds new mail, applies label changes and survives an expired history id", async (t) => {
-	const { env, gmail, queue, drain, link, rows, database } = await setup(t);
+	const { env, gmail, queue, drain, link, cursor, rows, database } = await setup(t);
 	queue.push({ kind: "gmail.sync", linkId: "gl1" });
 	await drain();
 
@@ -182,8 +206,7 @@ test("history adds new mail, applies label changes and survives an expired histo
 		],
 		historyId: "502",
 	};
-	assert.equal(await claimGmailSync(env, "gl1"), true);
-	queue.push({ kind: "gmail.sync", linkId: "gl1" });
+	queue.push({ kind: "gmail.sync", linkId: "gl1", step: await claimGmailSync(env, "gl1") });
 	await drain();
 	const byId = Object.fromEntries(rows().map((row) => [row.gmail_message_id, row]));
 	assert.equal(byId.g5.status, "received");
@@ -193,13 +216,10 @@ test("history adds new mail, applies label changes and survives an expired histo
 
 	gmail.state.history = "expired";
 	gmail.state.historyId = "900";
-	assert.equal(await claimGmailSync(env, "gl1"), true);
-	await runGmailSyncChunk(env, "gl1");
+	await runGmailSyncChunk(env, "gl1", await claimGmailSync(env, "gl1"));
 	// The first chunk after the 404 restarts the recent-mail listing from the profile's history id.
-	assert.deepEqual(JSON.parse(link().sync_cursor), { phase: "initial", startHistoryId: "900" });
+	assert.deepEqual(cursor(), { phase: "initial", startHistoryId: "900" });
 	gmail.state.history = null;
-	queue.length = 0;
-	queue.push({ kind: "gmail.sync", linkId: "gl1" });
 	await drain();
 	assert.equal(link().status, "active");
 	assert.equal(link().history_id, "900");
@@ -248,4 +268,165 @@ test("only a mailbox linked to Google sends through Gmail, joining the replied t
 	// Without links no push is queued.
 	await queueGmailPush(env, [database.db.prepare("SELECT id FROM messages LIMIT 1").get().id]);
 	assert.equal(queue.length, 0);
+});
+
+const rawFetches = (gmail, id) => gmail.state.calls.filter((call) => call.startsWith(`GET /gmail/v1/users/me/messages/${id ?? ""}`) && call.includes("format=raw")).length;
+
+test("a duplicated or redelivered sync message runs its step only once", async (t) => {
+	const { env, gmail, queue, drain, link, rows, database } = await setup(t);
+	// Two deliveries of the same message at once: one claims the step, the other does nothing.
+	const first = { kind: "gmail.sync", linkId: "gl1" };
+	await Promise.all([processGmailQueueMessage(env, first), processGmailQueueMessage(env, first)]);
+	assert.equal(queue.length, 1, "a single next step is queued");
+	assert.equal(gmail.state.calls.filter((call) => call.startsWith("GET /gmail/v1/users/me/messages?")).length, 1);
+	assert.equal(rawFetches(gmail), 2);
+
+	const second = queue.shift();
+	assert.match(second.step, /^gss_/);
+	await processGmailQueueMessage(env, second);
+	const calls = gmail.state.calls.length;
+	// The same step delivered again after it ran, and the older message, find another step.
+	await processGmailQueueMessage(env, second);
+	await processGmailQueueMessage(env, first);
+	assert.equal(gmail.state.calls.length, calls);
+	await drain();
+	assert.equal(rows().length, 3);
+	assert.equal(link().status, "active");
+
+	// A step that died after claiming holds the cursor until the cron takes the chain over;
+	// the takeover issues a new step, so the dead step's redelivery is ignored.
+	const step = await claimGmailSync(env, "gl1");
+	await processGmailQueueMessage(env, { kind: "gmail.sync", linkId: "gl1", step: "gss_other" });
+	assert.equal(JSON.parse(link().sync_cursor).claimed, undefined, "a foreign step does not claim");
+	database.db.prepare("UPDATE gmail_links SET sync_cursor = ? WHERE id = 'gl1'").run(JSON.stringify({ phase: "incremental", step, claimed: true }));
+	queue.length = 0;
+	assert.equal(await claimGmailSync(env, "gl1"), null, "a fresh claim is not taken over");
+	database.db.prepare("UPDATE gmail_links SET updated_at = updated_at - 3600").run();
+	const takeover = await claimGmailSync(env, "gl1");
+	assert.ok(takeover && takeover !== step);
+	await processGmailQueueMessage(env, { kind: "gmail.sync", linkId: "gl1", step });
+	assert.equal(link().status, "syncing");
+	await processGmailQueueMessage(env, { kind: "gmail.sync", linkId: "gl1", step: takeover });
+	assert.equal(link().status, "active");
+});
+
+test("new inbound mail from history is announced like delivered mail; the initial load and sent copies are not", async (t) => {
+	const { env, gmail, queue, drain, database, notifications } = await setup(t);
+	database.db.prepare("INSERT INTO webhooks (id, user_id, url, secret, events, enabled, max_attempts, created_at) VALUES ('wh1', 'u1', 'https://hooks.example.com/mail', 'segredo', '[\"message.inbound\"]', 1, 1, ?)")
+		.run(Math.floor(Date.now() / 1000));
+	const deliveries = () => database.db.prepare("SELECT event_type, payload FROM webhook_deliveries").all();
+	queue.push({ kind: "gmail.sync", linkId: "gl1" });
+	await drain();
+	assert.equal(notifications.length, 0, "the 30-day load is not new mail");
+	assert.equal(deliveries().length, 0);
+
+	gmail.state.messages.set("g5", { labelIds: ["INBOX", "UNREAD"], raw: rawMessage("g5", "Novo") });
+	gmail.state.messages.set("g6", { labelIds: ["SENT"], raw: rawMessage("g6", "Enviado", "Ana <ana@luwei.com.br>") });
+	gmail.state.messages.set("g7", { labelIds: ["SPAM"], raw: rawMessage("g7", "Promoção") });
+	gmail.state.history = {
+		history: [{ id: "501", messagesAdded: [{ message: { id: "g5" } }, { message: { id: "g6" } }, { message: { id: "g7" } }] }],
+		historyId: "503",
+	};
+	queue.push({ kind: "gmail.sync", linkId: "gl1", step: await claimGmailSync(env, "gl1") });
+	await drain();
+	const g5 = database.db.prepare("SELECT id FROM messages WHERE gmail_message_id = 'g5'").get();
+	assert.deepEqual(notifications.map((item) => [item.userId, item.type, item.messageId, item.subject]), [["u1", "new_message", g5.id, "Novo"]]);
+	const sent = deliveries();
+	assert.equal(sent.length, 1);
+	assert.equal(sent[0].event_type, "message.inbound");
+	assert.equal(JSON.parse(sent[0].payload).data.messageId, g5.id);
+	assert.equal(JSON.parse(sent[0].payload).data.subject, "Novo");
+});
+
+test("a message Gmail fails to return keeps the history position until it is stored or given up", async (t) => {
+	const { env, gmail, queue, drain, link, cursor, database } = await setup(t);
+	queue.push({ kind: "gmail.sync", linkId: "gl1" });
+	await drain();
+
+	gmail.state.messages.set("g5", { labelIds: ["INBOX"], raw: rawMessage("g5", "Instável") });
+	gmail.state.failures.set("g5", 1);
+	gmail.state.history = { history: [{ id: "501", messagesAdded: [{ message: { id: "g5" } }] }], historyId: "503" };
+	await runGmailSyncChunk(env, "gl1", await claimGmailSync(env, "gl1"));
+	assert.equal(link().history_id, "500", "the history id does not move past a failed message");
+	assert.deepEqual(cursor(), { phase: "incremental", endHistoryId: "503", work: { added: ["g5"], relabeled: [], deleted: [], attempts: { g5: 1 } } });
+	assert.match(link().last_error, /g5: Gmail API: Backend Error/);
+	assert.equal(queue.length, 1, "the retry is queued");
+	await drain();
+	assert.equal(database.db.prepare("SELECT count(*) AS n FROM messages WHERE gmail_message_id = 'g5'").get().n, 1);
+	assert.equal(link().history_id, "503");
+	assert.equal(link().status, "active");
+	assert.equal(link().last_error, null);
+
+	// A message that never comes back is retried a bounded number of times, then skipped.
+	gmail.state.messages.set("g6", { labelIds: ["INBOX"], raw: rawMessage("g6", "Quebrada") });
+	gmail.state.failures.set("g6", Infinity);
+	gmail.state.history = { history: [{ id: "504", messagesAdded: [{ message: { id: "g6" } }] }], historyId: "504" };
+	queue.push({ kind: "gmail.sync", linkId: "gl1", step: await claimGmailSync(env, "gl1") });
+	await drain();
+	assert.equal(rawFetches(gmail, "g6"), 5);
+	assert.equal(link().status, "active");
+	assert.equal(link().history_id, "504");
+	assert.match(link().last_error, /g6: skipped after repeated failures/);
+	assert.equal(database.db.prepare("SELECT count(*) AS n FROM messages WHERE gmail_message_id = 'g6'").get().n, 0);
+});
+
+test("a history page with many ids is worked through in bounded steps", async (t) => {
+	const { env, gmail, queue, link, rows } = await setup(t);
+	queue.push({ kind: "gmail.sync", linkId: "gl1" });
+	while (queue.length) await processGmailQueueMessage(env, queue.shift());
+
+	const added = [];
+	for (let index = 0; index < 45; index += 1) {
+		const id = `b${String(index).padStart(2, "0")}`;
+		gmail.state.messages.set(id, { labelIds: ["INBOX"], raw: rawMessage(id, `Lote ${index}`) });
+		added.push({ message: { id } });
+	}
+	// One history record can carry any number of messages.
+	gmail.state.history = { history: [{ id: "501", messagesAdded: added }], historyId: "560" };
+	const historyCalls = () => gmail.state.calls.filter((call) => call.startsWith("GET /gmail/v1/users/me/history")).length;
+	const historyBefore = historyCalls();
+	queue.push({ kind: "gmail.sync", linkId: "gl1", step: await claimGmailSync(env, "gl1") });
+	const perStep = [];
+	while (queue.length) {
+		const before = rawFetches(gmail);
+		await processGmailQueueMessage(env, queue.shift());
+		perStep.push(rawFetches(gmail) - before);
+		if (queue.length) assert.equal(link().history_id, "500", "the position moves only after the whole page");
+	}
+	assert.deepEqual(perStep, [20, 20, 5]);
+	assert.equal(historyCalls() - historyBefore, 1, "the page is read once, its ids are kept in the cursor");
+	assert.equal(link().history_id, "560");
+	assert.equal(link().status, "active");
+	assert.equal(rows().length, 48);
+});
+
+test("a message already in the mailbox takes Gmail's placement when it is linked", async (t) => {
+	const { gmail, queue, drain, rows, database } = await setup(t);
+	database.db.prepare(`INSERT INTO messages (id, user_id, mailbox_id, direction, provider_message_id, from_addr, to_addr, subject, status, read, starred, created_at)
+		VALUES ('m-local', 'u1', 'mb1', 'inbound', '<g2@example.com>', 'cliente@example.com', 'ana@luwei.com.br', 'Contrato', 'received', 0, 0, ?)`).run(Math.floor(Date.now() / 1000));
+	gmail.state.messages.get("g2").labelIds = ["Label_7", "STARRED"];
+	queue.push({ kind: "gmail.sync", linkId: "gl1" });
+	await drain();
+	const local = database.db.prepare("SELECT id, gmail_message_id, gmail_thread_id, status, read, starred, folder_id FROM messages WHERE provider_message_id = '<g2@example.com>'").all();
+	assert.equal(local.length, 1, "the existing copy is linked, not duplicated");
+	const folder = database.db.prepare("SELECT id FROM folders WHERE name = 'Contratos'").get();
+	assert.deepEqual(local[0], { id: "m-local", gmail_message_id: "g2", gmail_thread_id: "t-g2", status: "archived", read: 1, starred: 1, folder_id: folder.id });
+	assert.equal(rows().length, 3);
+});
+
+test("moving a message to another folder moves its Gmail label, and archiving drops it", async (t) => {
+	const { env, gmail, queue, drain, database } = await setup(t);
+	queue.push({ kind: "gmail.sync", linkId: "gl1" });
+	await drain();
+	const g2 = database.db.prepare("SELECT id FROM messages WHERE gmail_message_id = 'g2'").get().id;
+	database.db.prepare("INSERT INTO folders (id, user_id, mailbox_id, name, created_at) VALUES ('fld-clientes', 'u1', 'mb1', 'Clientes', ?)").run(Math.floor(Date.now() / 1000));
+	database.db.prepare("UPDATE messages SET folder_id = 'fld-clientes' WHERE id = ?").run(g2);
+	await queueGmailPush(env, [g2]);
+	await drain();
+	assert.deepEqual(gmail.state.messages.get("g2").labelIds, ["Label_8"]);
+
+	database.db.prepare("UPDATE messages SET folder_id = NULL, status = 'archived' WHERE id = ?").run(g2);
+	await queueGmailPush(env, [g2]);
+	await drain();
+	assert.deepEqual(gmail.state.messages.get("g2").labelIds, []);
 });
