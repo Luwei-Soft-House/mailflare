@@ -119,3 +119,10 @@ test("whole-day spans go to Google as all-day dates, with date exclusions", () =
 	assert.deepEqual([body.start, body.end], [{ date: "2026-11-25" }, { date: "2026-11-26" }]);
 	assert.deepEqual(body.recurrence, ["RRULE:FREQ=DAILY", "EXDATE;VALUE=DATE:20261127"]);
 });
+
+test("a date-only UNTIL ends at the next local midnight, even across a daylight-saving change", () => {
+	const ny = "America/New_York";
+	// DST starts in New York on 14 Mar 2027: that local day lasts 23 hours.
+	const rule = m.parseGoogleRecurrence(["RRULE:FREQ=DAILY;UNTIL=20270314"], new Date("2027-03-01T05:00:00Z"), ny);
+	assert.equal(rule.repeatUntil.toISOString(), "2027-03-15T04:00:00.000Z");
+});

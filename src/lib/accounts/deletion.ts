@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { queueGoogleCalendarPush, withoutGoogleIds } from "@/lib/google-calendar/sync";
 import { getDb } from "@/db";
 import { calendarEvents, driveItems, mailboxes, messageAttachments, messages, sessions, users } from "@/db/schema";
 import { canManageUsers, isPrimaryAdmin } from "@/lib/auth/admin";
@@ -39,7 +40,10 @@ export async function transferAccountData(env: CloudflareEnv, fromId: string, fr
 		for (const ids of chunks(rootIds)) await db.update(driveItems).set({ parentId: folderId }).where(inArray(driveItems.id, ids));
 		await db.update(driveItems).set({ ownerId: toId }).where(and(eq(driveItems.ownerId, fromId), isNull(driveItems.uploadId)));
 	}
-	await db.update(calendarEvents).set({ userId: toId }).where(eq(calendarEvents.userId, fromId));
+	const events = await db.select({ id: calendarEvents.id }).from(calendarEvents).where(eq(calendarEvents.userId, fromId));
+	// The events become the recipient's own: they leave the former owner's Google Calendar link and go to the recipient's, if any.
+	await db.update(calendarEvents).set({ userId: toId, ...withoutGoogleIds }).where(eq(calendarEvents.userId, fromId));
+	await queueGoogleCalendarPush(env, toId, { eventIds: events.map((event) => event.id) });
 }
 
 /**

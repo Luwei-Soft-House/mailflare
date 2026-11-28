@@ -14,6 +14,7 @@ await build({
 		sync: join(root, "src/lib/google-calendar/sync.ts"),
 		database: join(root, "server/runtime/sqlite-database.ts"),
 		migrate: join(root, "server/runtime/migrate.ts"),
+		deletion: join(root, "src/lib/accounts/deletion.ts"),
 	},
 	outdir: outDir,
 	outExtension: { ".js": ".mjs" },
@@ -30,6 +31,7 @@ const load = (name) => import(pathToFileURL(join(outDir, `${name}.mjs`)).href);
 const sync = await load("sync");
 const { SqliteDatabase } = await load("database");
 const { applyMigrations } = await load("migrate");
+const { transferAccountData } = await load("deletion");
 
 const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
 const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
@@ -71,6 +73,11 @@ function fakeCalendar() {
 		}
 		assert.match(init.headers.get("Authorization"), /calendar$/, "calendar calls use the calendar-scoped token");
 		const path = url.pathname;
+		if (path === BASE && method === "GET" && url.searchParams.has("privateExtendedProperty")) {
+			const [key, value] = url.searchParams.get("privateExtendedProperty").split("=");
+			const found = [...state.events.values()].filter((event) => event.status !== "cancelled" && event.extendedProperties?.private?.[key] === value);
+			return Response.json({ items: found.slice(0, 1).map(visible) });
+		}
 		if (path === BASE && method === "GET") {
 			const token = url.searchParams.get("syncToken");
 			if (token && state.expired) return Response.json({ error: { code: 410, message: "Sync token is no longer valid" } }, { status: 410 });
@@ -418,4 +425,53 @@ test("relinking the mailbox to another Google account moves the calendar to it",
 	assert.notEqual(link().id, before.id);
 	const stale = database.db.prepare("SELECT COUNT(*) AS n FROM calendar_events WHERE google_link_id = ?").get(before.id).n;
 	assert.ok(stale > 0, "events of the former account stay here, no longer mirrored");
+});
+
+test("a retried push finds the event its earlier attempt created instead of creating another", async (t) => {
+	const { env, google, drain, run, events } = await setup(t, { seed: false });
+	await sync.ensureGoogleCalendarLinks(env);
+	await drain();
+	run("INSERT INTO calendar_events (id, user_id, title, starts_at, ends_at, time_zone, created_at, updated_at) VALUES ('evt_retry', 'u1', 'Tentativa', ?, ?, ?, 1, 1)",
+		Date.parse("2026-12-03T13:00:00Z") / 1000, Date.parse("2026-12-03T14:00:00Z") / 1000, SP);
+	// The first attempt reached Google, but the worker stopped before recording the id.
+	google.put({ id: "lost", status: "confirmed", summary: "Tentativa", start: { dateTime: "2026-12-03T13:00:00Z" }, end: { dateTime: "2026-12-03T14:00:00Z" }, extendedProperties: { private: { mailflareId: "evt_retry" } } });
+	await sync.queueGoogleCalendarPush(env, "u1", { eventIds: ["evt_retry"] });
+	await drain();
+	assert.equal(events().find((row) => row.id === "evt_retry").google_event_id, "lost");
+	assert.equal([...google.state.events.values()].filter((event) => event.summary === "Tentativa").length, 1);
+});
+
+test("edits made while the link was off reach Google when it is turned back on", async (t) => {
+	const { env, google, drain, link, byGoogle, run } = await setup(t);
+	await sync.ensureGoogleCalendarLinks(env);
+	await drain();
+	await sync.disableGoogleCalendarLink(env, "u1");
+	run("UPDATE calendar_events SET title = 'Editado desligado', updated_at = ? WHERE google_event_id = 'single'", Math.floor(Date.parse("2030-01-01T00:00:00Z") / 1000));
+	await sync.queueGoogleCalendarPush(env, "u1", { eventIds: [byGoogle("single").id] });
+	await drain();
+	assert.equal(google.state.events.get("single").summary, "Reunião com cliente", "nothing goes while off");
+	await sync.startGoogleCalendarSync(env, "u1");
+	await drain();
+	assert.equal(link().status, "active");
+	assert.equal(google.state.events.get("single").summary, "Editado desligado");
+	assert.equal(byGoogle("single").title, "Editado desligado");
+});
+
+test("events handed to another account leave the former owner's link and go to the recipient's calendar", async (t) => {
+	const { env, google, drain, run, database } = await setup(t);
+	await sync.ensureGoogleCalendarLinks(env);
+	await drain();
+	const now = Math.floor(Date.now() / 1000);
+	run("INSERT INTO users (id, email, name, password_hash, time_zone, created_at) VALUES ('u2', 'bia@luweidev.com.br', 'Bia', 'x', 'America/Sao_Paulo', ?)", now);
+	run("INSERT INTO mailboxes (id, user_id, domain_id, local_part, type, created_at) VALUES ('mb2', 'u2', 'd1', 'bia', 'personal', ?)", now);
+	run("INSERT INTO gmail_links (id, mailbox_id, google_email, status, sync_cursor, created_at, updated_at) VALUES ('gl2', 'mb2', 'bia@luwei.com.br', 'active', '{}', ?, ?)", now, now);
+	await sync.ensureGoogleCalendarLinks(env);
+	await drain();
+	const before = google.state.created;
+	await transferAccountData(env, "u1", "Ana", "u2");
+	await drain();
+	const moved = database.db.prepare("SELECT google_link_id, google_event_id FROM calendar_events WHERE user_id = 'u2' AND title = 'Reunião com cliente'").get();
+	const bia = database.db.prepare("SELECT id FROM google_calendar_links WHERE user_id = 'u2'").get();
+	assert.equal(moved.google_link_id, bia.id, "linked to the recipient's calendar");
+	assert.ok(google.state.created > before, "created there as new events");
 });

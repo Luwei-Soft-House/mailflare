@@ -547,12 +547,21 @@ export async function googleIdsOf(env: CloudflareEnv, userId: string, eventIds: 
 	}
 }
 
+/**
+ * After a full listing: events that exist only here, and this link's events changed here without
+ * reaching Google (edited while the link was off, for instance), go to Google.
+ */
 async function pushLocalOnlyEvents(env: CloudflareEnv, link: LinkRow): Promise<void> {
 	const rows = await getDb(env)
-		.select({ id: calendarEvents.id })
+		.select()
 		.from(calendarEvents)
-		.where(and(eq(calendarEvents.userId, link.userId), isNull(calendarEvents.googleEventId), isNull(calendarEvents.responseStatus)));
-	await queueGoogleCalendarPush(env, link.userId, { eventIds: rows.map((row) => row.id) });
+		.where(and(
+			eq(calendarEvents.userId, link.userId),
+			isNull(calendarEvents.responseStatus),
+			or(isNull(calendarEvents.googleEventId), eq(calendarEvents.googleLinkId, link.id)),
+		));
+	const pending = rows.filter((row) => !row.googleEventId || isUnpushed(row));
+	await queueGoogleCalendarPush(env, link.userId, { eventIds: pending.map((row) => row.id) });
 }
 
 /** Sends local rows to Google. Transient failures throw, so the queue retries the message. */
@@ -613,7 +622,11 @@ async function pushRow(context: SyncContext, row: EventRow): Promise<void> {
 	} else {
 		// An occurrence of a Google series cannot be recreated on its own once the series is gone.
 		if (instance) return;
-		saved = await client.insertEvent(localEventToGoogle(row));
+		// A retried push whose insert went through but was never recorded finds that event instead of making another.
+		const earlier = await client.findByLocalId(row.id);
+		saved = earlier
+			? await client.patchEvent(earlier.id, localEventToGoogle(row, { current: earlier }))
+			: await client.insertEvent(localEventToGoogle(row));
 	}
 	const updated = saved.updated ? new Date(saved.updated) : context.now;
 	const ids = { googleLinkId: link.id, googleEventId: saved.id, googleUpdatedAt: updated, googleSyncedAt: context.now };

@@ -76,6 +76,13 @@ export class GoogleCalendarClient {
 		return this.request(`${API}?${params}`);
 	}
 
+	/** The event this side created for a local row, found by the id written into its private properties. */
+	async findByLocalId(localId: string): Promise<GoogleCalendarEvent | null> {
+		const params = new URLSearchParams({ privateExtendedProperty: `mailflareId=${localId}`, maxResults: "1", showDeleted: "false", singleEvents: "false" });
+		const page = await this.request<GoogleEventsPage>(`${API}?${params}`);
+		return page.items?.[0] ?? null;
+	}
+
 	getEvent(id: string): Promise<GoogleCalendarEvent> {
 		return this.request(`${API}/${encodeURIComponent(id)}`);
 	}

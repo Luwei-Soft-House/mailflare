@@ -111,8 +111,10 @@ export function parseGoogleRecurrence(lines: readonly string[] | undefined, star
 	if (until) {
 		const at = parseRfcDateValue(until, timeZone);
 		if (!at) return null;
-		// UNTIL is inclusive; the local end is exclusive. A date-only UNTIL covers that whole day.
-		repeatUntil = new Date(at.getTime() + (/T/.test(until) ? 1000 : DAY_MS));
+		// UNTIL is inclusive; the local end is exclusive. A date-only UNTIL covers that whole day, up to
+		// the next local midnight (a calendar day, not 24 hours, across a daylight-saving change).
+		const day = /^(\d{4})(\d{2})(\d{2})$/.exec(until);
+		repeatUntil = day ? midnight(Number(day[1]), Number(day[2]), Number(day[3]) + 1, timeZone) : new Date(at.getTime() + 1000);
 	}
 	const days = rule.get("BYDAY")?.split(",").filter(Boolean) ?? [];
 	if (days.some((day) => !BYDAY.includes(day))) return null; // "1TU", "-1FR"...
