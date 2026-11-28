@@ -26,6 +26,7 @@ import { SidebarFooter } from "./sidebar-footer";
 import { SidebarHeader } from "./sidebar-header";
 import { SidebarScaffold } from "./sidebar-scaffold";
 import { useSidebar } from "./sidebar-state";
+import { SHOW_LICENSE_PAGE } from "@/lib/installation";
 
 type AdminLinkPermission = "primary" | "domains" | "users";
 
@@ -70,7 +71,7 @@ const sections: { id?: string; labelKey?: TranslationKey; links: AdminNavLink[] 
     labelKey: "admin.nav.product",
     links: [
       { href: "/branding", labelKey: "admin.nav.branding", icon: Palette, permission: "primary" },
-      { href: "/licenses", labelKey: "admin.nav.licenses", icon: BadgeDollarSign, permission: "primary" },
+      ...(SHOW_LICENSE_PAGE ? [{ href: "/licenses", labelKey: "admin.nav.licenses", icon: BadgeDollarSign, permission: "primary" } as AdminNavLink] : []),
     ],
   },
 ];

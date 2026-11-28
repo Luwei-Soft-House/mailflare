@@ -4,9 +4,10 @@
  * rebasing on upstream stays a small diff. Set `INTERNAL_INSTALLATION` to
  * false to restore the stock commercial behaviour.
  *
- * These flags only hide commercial surfaces (upgrade prompts, the
- * self-update from upstream). They never grant licensed
- * features: `getLicenseEntitlements` stays the only gate for those.
+ * Licensed features stay behind `getLicenseEntitlements`. The Team plan is
+ * granted without a commercial key only when the Worker variable
+ * `INTERNAL_TEAM_LICENSE` is "true" (see `isInternalTeamGranted`): a
+ * modification allowed by the AGPL-3.0, for the organization's own use.
  */
 export const INTERNAL_INSTALLATION = true;
 
@@ -22,3 +23,18 @@ export const SHOW_UPGRADE_PROMPTS = !INTERNAL_INSTALLATION;
  * only through their own pipeline. Database migrations are unaffected.
  */
 export const SELF_UPDATE_ENABLED = !INTERNAL_INSTALLATION;
+
+/** Licence activation page (Paymug keys); unnecessary when Team is granted internally. */
+export const SHOW_LICENSE_PAGE = !INTERNAL_INSTALLATION;
+
+/**
+ * Server side: grants the Team plan (unlimited accounts, shared mailboxes,
+ * branding, forwarding) to an internal installation. Read from the Worker
+ * variable `INTERNAL_TEAM_LICENSE` ("true"), falling back to process.env for
+ * code paths that have no env at hand (Workers populate it from vars).
+ */
+export function isInternalTeamGranted(env?: { INTERNAL_TEAM_LICENSE?: string }): boolean {
+	const value = env?.INTERNAL_TEAM_LICENSE
+		?? (typeof process !== "undefined" ? process.env?.INTERNAL_TEAM_LICENSE : undefined);
+	return value === "true";
+}
