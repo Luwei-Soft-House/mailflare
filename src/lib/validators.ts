@@ -227,6 +227,8 @@ export const mailboxSchema = z.object({
 	localPart: z.string().min(1).max(64),
 	displayName: z.string().optional(),
 	type: z.enum(["personal", "shared"]).optional(),
+	/** Admin API: claim the local part on every domain. Omitted keeps the previous behavior (true). */
+	useAllDomains: z.boolean().optional(),
 });
 
 export const updateManagedAccountSchema = z.object({
