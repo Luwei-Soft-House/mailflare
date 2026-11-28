@@ -5,6 +5,7 @@ import { CheckCircle2, CircleX, Database, RefreshCw } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SELF_UPDATE_ENABLED } from "@/lib/installation";
 import {
 	applyDatabaseMigrations,
 	getApplicationUpdateStatus,
@@ -20,7 +21,7 @@ export function AdminUpdateCard() {
 	const [error, setError] = useState("");
 	const [migrationError, setMigrationError] = useState("");
 	const [migrationStatus, setMigrationStatus] = useState<MigrationStatusResponse>();
-	const [isChecking, setIsChecking] = useState(true);
+	const [isChecking, setIsChecking] = useState(SELF_UPDATE_ENABLED);
 	const [isCheckingMigrations, setIsCheckingMigrations] = useState(true);
 	const [isPending, setIsPending] = useState(false);
 	const [isMigrating, setIsMigrating] = useState(false);
@@ -28,7 +29,9 @@ export function AdminUpdateCard() {
 	useEffect(() => {
 		let isActive = true;
 
-		getApplicationUpdateStatus()
+		// Internal installations deploy only through their own pipeline, so the
+		// upstream release check (and its GITHUB_UPDATE_* requirements) is skipped.
+		if (SELF_UPDATE_ENABLED) getApplicationUpdateStatus()
 			.then((updateStatus) => {
 				if (isActive) setStatus(updateStatus);
 			})
@@ -103,7 +106,7 @@ export function AdminUpdateCard() {
 			<CardContent className="space-y-5 pt-5">
 				{isChecking && <Skeleton className="h-20 w-full rounded-2xl" />}
 
-				{!isChecking && status?.configured === false && (
+				{SELF_UPDATE_ENABLED && !isChecking && status?.configured === false && (
 					<div className="space-y-3">
 						<p className="text-sm text-neutral-600">
 							{status.configuration?.length ? t("update.completeConfig") : t("update.selfHosted")}
@@ -128,7 +131,7 @@ export function AdminUpdateCard() {
 					</div>
 				)}
 
-				{!isChecking && status?.configured && (
+				{SELF_UPDATE_ENABLED && !isChecking && status?.configured && (
 					<div className="divide-y divide-neutral-100 overflow-hidden rounded-2xl border border-neutral-100">
 						<div className="flex items-center gap-3 px-4 py-4">
 							{status.available ? (
