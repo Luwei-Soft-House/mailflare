@@ -3,16 +3,33 @@ const PREVIEW_AVATAR_EDGE = 16;
 const ALLOWED_SOURCE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 export const MAX_SOURCE_AVATAR_SIZE = 10 * 1024 * 1024;
 
-function canvasBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
-	return new Promise((resolve, reject) => {
-		canvas.toBlob((blob) => {
-			if (!blob || blob.type !== "image/webp") {
-				reject(new Error("Unable to process this image"));
-				return;
-			}
-			resolve(blob);
-		}, "image/webp", quality);
-	});
+function encodeCanvas(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
+	return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), type, quality));
+}
+
+/** JPEG has no alpha: canvas would turn transparent pixels black, so flatten onto white first. */
+function opaqueCopy(source: HTMLCanvasElement): HTMLCanvasElement {
+	const canvas = document.createElement("canvas");
+	canvas.width = source.width;
+	canvas.height = source.height;
+	const context = canvas.getContext("2d");
+	if (!context) throw new Error("Unable to process this image");
+	context.fillStyle = "#ffffff";
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	context.drawImage(source, 0, 0);
+	return canvas;
+}
+
+/**
+ * WebP when the browser can encode it, JPEG otherwise: Safari (iPhone and iPad included) has
+ * no WebP encoder and answers `toBlob("image/webp")` with a PNG, which the server refuses.
+ */
+async function canvasBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+	const webp = await encodeCanvas(canvas, "image/webp", quality);
+	if (webp?.type === "image/webp") return webp;
+	const jpeg = await encodeCanvas(opaqueCopy(canvas), "image/jpeg", quality);
+	if (jpeg?.type === "image/jpeg") return jpeg;
+	throw new Error("Unable to process this image");
 }
 
 async function resizeAvatar(image: ImageBitmap, maxEdge: number, quality: number): Promise<Blob> {
@@ -42,8 +59,9 @@ export async function appendOptimizedAvatar(form: FormData, source: File): Promi
 			resizeAvatar(image, FULL_AVATAR_EDGE, 0.85),
 			resizeAvatar(image, PREVIEW_AVATAR_EDGE, 0.7),
 		]);
-		form.set("file", full, "avatar.webp");
-		form.set("preview", preview, "avatar-preview.webp");
+		const extension = (blob: Blob) => (blob.type === "image/jpeg" ? "jpg" : "webp");
+		form.set("file", full, `avatar.${extension(full)}`);
+		form.set("preview", preview, `avatar-preview.${extension(preview)}`);
 	} finally {
 		image.close();
 	}
