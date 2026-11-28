@@ -67,7 +67,7 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	let inserted = false;
 	try {
 		const accountInsert = db.insert(users).values({
-			id: userId, email, passwordHash: hashPassword(input.password), name: username,
+			id: userId, email, passwordHash: hashPassword(input.password), mustChangePassword: true, name: username,
 			role: input.role, createdByUserId: adminUserId, remoteContentMode: "ask",
 		}).returning();
 		const mailboxInsert = db.insert(mailboxes).values(mailbox);

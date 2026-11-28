@@ -31,6 +31,7 @@ export async function GET(request: Request) {
 			forwardingEmail: user.forwardingEmail,
 			canForwardEmail: entitlements.canForwardEmail,
 			role: user.role,
+			mustChangePassword: user.mustChangePassword === true,
 			isPrimaryAdmin: user.isPrimaryAdmin,
 			canManageMailboxes: user.canManageMailboxes,
 			canManageDomains: user.canManageDomains,

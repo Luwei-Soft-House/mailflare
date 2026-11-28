@@ -361,6 +361,12 @@
       "statements": [
         "ALTER TABLE \"messages\" ADD COLUMN \"invite_response\" text;"
       ]
+    },
+    {
+      "name": "0012_users_must_change_password.sql",
+      "statements": [
+        "ALTER TABLE \"users\" ADD COLUMN \"must_change_password\" boolean DEFAULT false NOT NULL;"
+      ]
     }
   ]
 }

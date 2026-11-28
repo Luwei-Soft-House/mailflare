@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `must_change_password` boolean NOT NULL DEFAULT false;

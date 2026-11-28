@@ -1,0 +1,155 @@
+/**
+ * Assinaturas padrão das empresas atendidas por esta instalação (HTML de e-mail:
+ * tabelas e estilos inline, imagens servidas por https). Usado pela tela de
+ * assinatura da caixa e por scripts/assinatura-luwei.mjs.
+ */
+
+export type SignatureTemplateId = "luwei" | "consmed";
+
+export type SignatureFields = {
+	nome: string;
+	email: string;
+	cargo?: string;
+	telefone?: string;
+};
+
+export type SignatureCompany = {
+	/** Nome exibido na assinatura. */
+	nome: string;
+	site: string;
+	endereco?: string;
+	/** Telefones fixos da empresa, exibidos em todas as assinaturas. */
+	telefones?: string[];
+};
+
+export type SignatureTemplate = {
+	id: SignatureTemplateId;
+	label: string;
+	company: SignatureCompany;
+	/** Domínios cujas caixas usam este modelo por padrão. */
+	hostnames: string[];
+	render: (fields: SignatureFields) => string;
+};
+
+const ASSETS = "https://mail.luwei.com.br/brand";
+const FONT = "font-family:'Segoe UI',Helvetica,Arial,sans-serif;";
+
+const esc = (value: string) =>
+	value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const telHref = (value: string) => value.replace(/[^\d+]/g, "");
+const clean = (value?: string) => value?.trim() ?? "";
+const siteHref = (site: string) => (/^https?:\/\//i.test(site) ? site : `https://${site}`);
+const siteLabel = (site: string) => site.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+
+function contactRow(label: string, content: string, accent: string, muted: string) {
+	return `<tr><td style="${FONT}font-size:12px;line-height:18px;color:${muted};padding:0;"><span style="color:${accent};font-weight:600;">${label}</span>&nbsp;&nbsp;${content}</td></tr>`;
+}
+
+function link(href: string, text: string, color: string) {
+	return `<a href="${esc(href)}" style="color:${color};text-decoration:none;">${esc(text)}</a>`;
+}
+
+function stripe(colors: string[], width: number) {
+	const cells = colors.map((color) => `<td height="3" style="height:3px;background-color:${color};font-size:0;line-height:0;">&nbsp;</td>`).join("");
+	return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${width}" style="border-collapse:collapse;width:${width}px;"><tr>${cells}</tr></table>`;
+}
+
+const LUWEI: SignatureCompany = { nome: "Luwei Software House", site: "luwei.com.br" };
+
+function renderLuwei(fields: SignatureFields): string {
+	const nome = clean(fields.nome);
+	const email = clean(fields.email);
+	const cargo = clean(fields.cargo);
+	const telefone = clean(fields.telefone);
+	const ink = "#3d3546";
+	const accent = "#d6125f";
+	return [
+		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">`,
+		`<tr>`,
+		`<td valign="middle" style="padding:0 16px 0 0;"><a href="${siteHref(LUWEI.site)}" style="text-decoration:none;"><img src="${ASSETS}/luwei-software-house.png" width="104" height="98" alt="Luwei Software House" style="display:block;border:0;width:104px;height:auto;"></a></td>`,
+		`<td valign="middle" width="3" style="width:3px;padding:0;background-color:#c81d77;font-size:0;line-height:0;">&nbsp;</td>`,
+		`<td valign="middle" style="padding:0 0 0 16px;">`,
+		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">`,
+		`<tr><td style="${FONT}font-size:17px;line-height:22px;font-weight:700;color:#16121b;padding:0;">${esc(nome)}</td></tr>`,
+		cargo ? `<tr><td style="${FONT}font-size:13px;line-height:19px;color:${ink};padding:0;">${esc(cargo)}</td></tr>` : "",
+		`<tr><td style="${FONT}font-size:13px;line-height:19px;font-weight:600;color:#8b3dff;padding:0 0 8px 0;">Luwei <span style="color:#e0246f;">Software</span> <span style="color:#ff6a3d;">House</span></td></tr>`,
+		email ? contactRow("e-mail", link(`mailto:${email}`, email, ink), accent, "#6a6274") : "",
+		telefone ? contactRow("tel", link(`tel:${telHref(telefone)}`, telefone, ink), accent, "#6a6274") : "",
+		contactRow("site", link(siteHref(LUWEI.site), siteLabel(LUWEI.site), ink), accent, "#6a6274"),
+		`</table>`,
+		`</td>`,
+		`</tr>`,
+		`<tr><td colspan="3" style="padding:12px 0 0 0;font-size:0;line-height:0;">${stripe(["#8b3dff", "#c81d77", "#ff2e7e", "#ff6a3d"], 340)}</td></tr>`,
+		`<tr><td colspan="3" style="${FONT}font-size:10px;line-height:15px;color:#9a92a4;padding:8px 0 0 0;">Esta mensagem pode conter informações confidenciais. Se você a recebeu por engano, avise o remetente e apague-a.</td></tr>`,
+		`</table>`,
+	].join("");
+}
+
+/**
+ * Dados institucionais da Consmed. Endereço e telefones fixos aparecem em todas as
+ * assinaturas da empresa; linhas vazias não são exibidas.
+ */
+export const CONSMED: SignatureCompany = {
+	nome: "Consmed Saúde e Segurança do Trabalho",
+	site: "consmedaju.com",
+	endereco: "",
+	telefones: [],
+};
+
+function renderConsmed(fields: SignatureFields): string {
+	const nome = clean(fields.nome);
+	const email = clean(fields.email);
+	const cargo = clean(fields.cargo);
+	const telefone = clean(fields.telefone);
+	const navy = "#0b2a5b";
+	const teal = "#0fa394";
+	const ink = "#334155";
+	const fixos = (CONSMED.telefones ?? []).map((value) => value.trim()).filter(Boolean);
+	const endereco = clean(CONSMED.endereco);
+	const tagline = [
+		`<span style="color:${teal};">SAÚDE</span>`,
+		`<span style="color:#3aa83a;">SEGURANÇA</span>`,
+		`<span style="color:#f2a900;">COMPLIANCE</span>`,
+		`<span style="color:#4b5563;">PESSOAS</span>`,
+	].join(`<span style="color:#94a3b8;">&nbsp;•&nbsp;</span>`);
+	return [
+		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">`,
+		`<tr><td style="padding:0 0 10px 0;"><a href="${siteHref(CONSMED.site)}" style="text-decoration:none;"><img src="${ASSETS}/consmed-horizontal.png" width="220" height="53" alt="Consmed Governança Corporativa" style="display:block;border:0;width:220px;height:auto;"></a></td></tr>`,
+		`<tr><td style="${FONT}font-size:10px;line-height:14px;font-weight:700;letter-spacing:.4px;padding:0 0 12px 0;">${tagline}</td></tr>`,
+		`<tr><td style="padding:0;">`,
+		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>`,
+		`<td valign="top" width="3" style="width:3px;padding:0;background-color:${teal};font-size:0;line-height:0;">&nbsp;</td>`,
+		`<td valign="top" style="padding:0 0 0 12px;">`,
+		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">`,
+		`<tr><td style="${FONT}font-size:16px;line-height:21px;font-weight:800;color:${navy};padding:0;text-transform:uppercase;letter-spacing:.3px;">${esc(nome)}</td></tr>`,
+		cargo ? `<tr><td style="${FONT}font-size:13px;line-height:19px;color:#4b5563;padding:0;">${esc(cargo)}</td></tr>` : "",
+		`<tr><td style="${FONT}font-size:13px;line-height:19px;font-weight:600;color:${teal};padding:0 0 8px 0;">${esc(CONSMED.nome)}</td></tr>`,
+		email ? contactRow("e-mail", link(`mailto:${email}`, email, ink), teal, ink) : "",
+		telefone ? contactRow("celular", link(`tel:${telHref(telefone)}`, telefone, ink), teal, ink) : "",
+		fixos.length ? contactRow("tel", fixos.map((value) => link(`tel:${telHref(value)}`, value, ink)).join("&nbsp;&nbsp;|&nbsp;&nbsp;"), teal, ink) : "",
+		contactRow("site", link(siteHref(CONSMED.site), siteLabel(CONSMED.site), ink), teal, ink),
+		endereco ? contactRow("endereço", esc(endereco), teal, ink) : "",
+		`</table>`,
+		`</td></tr></table>`,
+		`</td></tr>`,
+		`<tr><td style="padding:12px 0 0 0;font-size:0;line-height:0;">${stripe([navy, teal, "#3aa83a", "#f2a900"], 340)}</td></tr>`,
+		`<tr><td style="${FONT}font-size:10px;line-height:15px;color:#94a3b8;padding:8px 0 0 0;">Esta mensagem pode conter informações confidenciais. Se você a recebeu por engano, avise o remetente e apague-a.</td></tr>`,
+		`</table>`,
+	].join("");
+}
+
+export const SIGNATURE_TEMPLATES: SignatureTemplate[] = [
+	{ id: "luwei", label: "Luwei Software House", company: LUWEI, hostnames: [], render: renderLuwei },
+	{ id: "consmed", label: "Consmed Saúde e Segurança do Trabalho", company: CONSMED, hostnames: ["consmedaju.com"], render: renderConsmed },
+];
+
+/** Modelo sugerido para uma caixa: o da empresa dona do domínio, ou o da Luwei. */
+export function defaultSignatureTemplate(hostname: string | null | undefined): SignatureTemplate {
+	const host = (hostname ?? "").toLowerCase();
+	return SIGNATURE_TEMPLATES.find((template) => template.hostnames.some((h) => host === h || host.endsWith(`.${h}`))) ?? SIGNATURE_TEMPLATES[0]!;
+}
+
+export function renderSignature(id: SignatureTemplateId, fields: SignatureFields): string {
+	const template = SIGNATURE_TEMPLATES.find((item) => item.id === id) ?? SIGNATURE_TEMPLATES[0]!;
+	return template.render(fields);
+}

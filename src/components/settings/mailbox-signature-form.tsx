@@ -8,6 +8,7 @@ import { EmailHtmlRenderer } from "@/components/messages/email-html-renderer";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { SignatureTemplatePanel } from "./signature-template-panel";
 import { updateMailboxSignature } from "./utils";
 
 export function MailboxSignatureForm() {
@@ -53,6 +54,14 @@ export function MailboxSignatureForm() {
 
 	return (
 		<form onSubmit={onSubmit} className="space-y-4">
+			<SignatureTemplatePanel
+				key={selectedMailbox.id}
+				address={address}
+				hostname={selectedMailbox.hostname}
+				displayName={selectedMailbox.displayName}
+				disabled={!canManage || saving}
+				onApply={(html) => { setSignature(html); setStatus(null); }}
+			/>
 			<div className="space-y-2">
 				<Label htmlFor="mailboxSignature">{t("settings.signature.for", { address })}</Label>
 				<Textarea
