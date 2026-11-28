@@ -34,6 +34,7 @@ import {
 } from "./utils";
 import { getMailboxesBase } from "../utils";
 import MailboxAvatarForm from "./MailboxAvatarForm";
+import GoogleAccountCard from "./GoogleAccountCard";
 
 export default function MailboxSettingsPage() {
   const { t } = useLanguage();
@@ -299,6 +300,8 @@ export default function MailboxSettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      {mailbox.data?.canLinkGoogle && <GoogleAccountCard mailboxId={mailbox.data.id} />}
 
       {mailbox.data?.canManageSharing && (
         <Card className="rounded-3xl border-0 bg-white p-6">

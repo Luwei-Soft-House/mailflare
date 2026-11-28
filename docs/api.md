@@ -20,6 +20,7 @@ Adding or removing a domain from Mailflare also updates Cloudflare Email Routing
 | `GET/POST /api/domains/[id]/resend`, `/api/domains/[id]/ses` | Sending status, setup, verify and test email for Resend or SES |
 | `GET/POST /api/domains/[id]/receiving/[provider]` | Receiving checklist and setup for `resend` or `ses`; `POST` also accepts `cloudflare`, and answers `409 MX_CONFLICT` with the records until called with `{ replaceMx: true }` |
 | `GET/PUT/DELETE /api/admin/resend-key` | The shared Resend API key (primary administrator) |
+| `GET/POST/DELETE /api/mailboxes/[id]/gmail` | Link a mailbox to a Google Workspace account read and sent through the Gmail API (administrators); see [Google Workspace](google-workspace.md) |
 | `GET/PUT/POST/DELETE /api/admin/aws` | The shared AWS credentials: `PUT` validates before saving and `POST` re-checks permissions (primary administrator) |
 
 The hostname must be the apex of a zone available to the configured Cloudflare credentials, or a subdomain of that zone. Creating a mailbox also creates the Cloudflare Email Routing rule that delivers its address to the `mailflare` Worker.
@@ -40,6 +41,7 @@ The same operations are available to scripts through admin API keys with the `do
 | `PUT /api/v1/domains/[id]/receiving` | Choose the receiving provider (`{ provider: "none" \| "cloudflare" \| "resend" \| "ses" }`); DNS is changed only by that provider's setup |
 | `POST /api/v1/domains/[id]/receiving/[provider]` | Run the receiving setup for `cloudflare`, `resend` or `ses` (`{ replaceMx? }`); other MX records answer 409 `MX_CONFLICT` until retried with `replaceMx: true` |
 | `POST /api/v1/domains/[id]/resend` | Create or verify the Resend sending domain (`{ action: "setup" \| "verify" }`) |
+| `GET/POST/DELETE /api/v1/mailboxes/[id]/gmail` | Google Workspace link of a mailbox (admin key with the `mailboxes` scope): status, `{ action: "link", googleEmail }`, `{ action: "sync" }`, unlink. See [Google Workspace](google-workspace.md) |
 
 `GET /api/v1/domains` returns `{ domains, dns }`, where `dns[id].auth` reports `ok` / `missing` / `unknown` for MX, SPF, DKIM and DMARC. `GET /api/v1/domains/[id]/dns` returns the full audit, including the names queried and the values found. The `setup` route provisions MX/SPF through Email Routing, DKIM through the sending subdomain, and a `v=DMARC1; p=none` TXT for DMARC; on a self-hosted install where DNS is managed manually it returns an error, since Mailflare cannot write the zone.
 

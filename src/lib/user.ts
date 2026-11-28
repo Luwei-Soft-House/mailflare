@@ -5,6 +5,7 @@ import { getMailboxAccessLevel, listAccessibleMailboxIds } from "@/lib/mailboxes
 import { createAuditLog } from "@/lib/mailboxes/audit";
 import type { SessionUser } from "@/lib/auth/types";
 import { applySpamFeedback } from "@/lib/spam/feedback";
+import { queueGmailPush } from "@/lib/gmail/sync";
 
 export async function listMessagesForUser(
 	env: CloudflareEnv,
@@ -76,6 +77,7 @@ export async function markMessageAsRead(env: CloudflareEnv, userId: string, mess
 		.update(messages)
 		.set({ read: true })
 		.where(eq(messages.id, messageId));
+	await queueGmailPush(env, [messageId]);
 	return true;
 }
 
@@ -86,6 +88,7 @@ export async function markMessageAsReadForUser(env: CloudflareEnv, user: Session
 	const access = await getMailboxAccessLevel(db, user, message.mailboxId);
 	if (!access?.canRead) return false;
 	await db.update(messages).set({ read: true }).where(eq(messages.id, messageId));
+	await queueGmailPush(env, [messageId]);
 	await createAuditLog(env, {
 		actorUserId: user.id,
 		mailboxId: message.mailboxId,
@@ -109,6 +112,7 @@ export async function updateMessageStatusForUser(
 	if (status === "spam") return applySpamFeedback(env, user, messageId, "spam");
 	if (status === "received" && message.status === "spam") return applySpamFeedback(env, user, messageId, "ham");
 	await db.update(messages).set({ status }).where(eq(messages.id, messageId));
+	await queueGmailPush(env, [messageId]);
 	await createAuditLog(env, {
 		actorUserId: user.id,
 		mailboxId: message.mailboxId,
@@ -136,5 +140,6 @@ export async function updateMessageStatus(
 		.update(messages)
 		.set({ status })
 		.where(eq(messages.id, messageId));
+	await queueGmailPush(env, [messageId]);
 	return true;
 }

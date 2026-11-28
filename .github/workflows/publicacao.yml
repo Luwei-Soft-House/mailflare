@@ -66,6 +66,8 @@ jobs:
           # Token dedicado do app (DNS, Email Routing). Sem ele, usa o token de deploy e avisa.
           MAILFLARE_CF_TOKEN: ${{ secrets.MAILFLARE_CF_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          # Opcional: chave JSON da conta de serviço Google com delegação em todo o domínio (docs/google-workspace.md).
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
         run: |
           set -euo pipefail
           cf_token="${MAILFLARE_CF_TOKEN:-}"
@@ -73,9 +75,10 @@ jobs:
             echo "::warning title=MAILFLARE_CF_TOKEN ausente::Usando o token de deploy como CF_TOKEN do app. Crie um token dedicado (DNS, Zone, Email Routing) e cadastre MAILFLARE_CF_TOKEN."
             cf_token="$CLOUDFLARE_API_TOKEN"
           fi
-          payload="$(CF="$cf_token" RS="${RESEND_API_KEY:-}" node -e '
+          payload="$(CF="$cf_token" RS="${RESEND_API_KEY:-}" GSA="${GOOGLE_SERVICE_ACCOUNT_JSON:-}" node -e '
             const out = { CF_TOKEN: process.env.CF };
             if (process.env.RS) out.RESEND_API_KEY = process.env.RS;
+            if (process.env.GSA) out.GOOGLE_SERVICE_ACCOUNT_JSON = process.env.GSA;
             process.stdout.write(JSON.stringify(out));
           ')"
           printf '%s' "$payload" | npx wrangler secret bulk --name mailflare

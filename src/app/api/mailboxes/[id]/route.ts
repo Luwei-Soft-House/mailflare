@@ -37,6 +37,7 @@ export async function GET(request: Request, { params }: MailboxRouteParams) {
 			permission: access.permission,
 			canManageSharing: user.role === "admin" && mailbox.type === "shared" && mailbox.userId === user.id,
 			isPrimary: isPrimaryMailbox(mailbox, ownerEmail),
+			canLinkGoogle: user.role === "admin" && access.canManage,
 		},
 	});
 }
@@ -109,6 +110,7 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 			permission: access.permission,
 			canManageSharing: user.role === "admin" && mailbox!.type === "shared" && mailbox!.userId === user.id,
 			isPrimary: isPrimaryMailbox(mailbox!, ownerEmail),
+			canLinkGoogle: user.role === "admin",
 		},
 	});
 }

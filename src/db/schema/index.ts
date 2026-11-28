@@ -196,6 +196,41 @@ export const mailboxAccess = sqliteTable(
 	],
 );
 
+/**
+ * A mailbox read and sent through a Google Workspace account (Gmail API with a
+ * domain-wide delegated service account). Only mailboxes an admin linked here
+ * are synchronised; `history_id` is the Gmail history position the incremental
+ * sync resumes from and `sync_cursor` (JSON) the page it stopped at.
+ */
+export const gmailLinks = sqliteTable(
+	"gmail_links",
+	{
+		id: text("id").primaryKey(),
+		mailboxId: text("mailbox_id")
+			.notNull()
+			.references(() => mailboxes.id, { onDelete: "cascade" }),
+		googleEmail: text("google_email").notNull(),
+		status: text("status", { enum: ["syncing", "active", "error"] }).notNull().default("syncing"),
+		historyId: text("history_id"),
+		syncCursor: text("sync_cursor").notNull().default("{}"),
+		lastSyncAt: timestamp("last_sync_at"),
+		lastError: text("last_error"),
+		createdByUserId: text("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+		createdAt: timestamp("created_at")
+			.notNull()
+			.$defaultFn(() => new Date()),
+		updatedAt: timestamp("updated_at")
+			.notNull()
+			.$defaultFn(() => new Date()),
+	},
+	(t) => [
+		uniqueIndex("gmail_links_mailbox_idx").on(t.mailboxId),
+		uniqueIndex("gmail_links_google_email_idx").on(t.googleEmail),
+		index("gmail_links_status_idx").on(t.status, t.updatedAt),
+		index("gmail_links_created_by_idx").on(t.createdByUserId),
+	],
+);
+
 export const contacts = sqliteTable(
 	"contacts",
 	{
@@ -347,11 +382,15 @@ export const messages = sqliteTable(
 		spamAnalysisError: text("spam_analysis_error"),
 		/** When the message last entered Trash or Spam; maintained by triggers (migration 0053). */
 		trashedAt: timestamp("trashed_at"),
+		/** Gmail API ids of the copy this message mirrors, for mailboxes linked in `gmail_links`; null otherwise. */
+		gmailMessageId: text("gmail_message_id"),
+		gmailThreadId: text("gmail_thread_id"),
 		createdAt: timestamp("created_at")
 			.notNull()
 			.$defaultFn(() => new Date()),
 	},
 	(t) => [
+		index("messages_gmail_message_idx").on(t.mailboxId, t.gmailMessageId),
 		index("messages_user_created_idx").on(t.userId, t.createdAt),
 		index("messages_mailbox_idx").on(t.mailboxId),
 		index("messages_folder_idx").on(t.folderId),
@@ -1319,6 +1358,7 @@ export const schema = {
 	mailboxAliases,
 	autoReplyDeliveries,
 	mailboxAccess,
+	gmailLinks,
 	contacts,
 	folders,
 	apiKeys,

@@ -342,6 +342,19 @@
       "statements": [
         "ALTER TABLE `users` ADD `must_change_password` boolean NOT NULL DEFAULT false;"
       ]
+    },
+    {
+      "name": "0013_gmail_links.sql",
+      "statements": [
+        "CREATE TABLE `gmail_links` (\n\t`id` varchar(191) NOT NULL,\n\t`mailbox_id` varchar(191) NOT NULL,\n\t`google_email` varchar(191) NOT NULL,\n\t`status` varchar(64) NOT NULL DEFAULT 'syncing',\n\t`history_id` longtext,\n\t`sync_cursor` longtext NOT NULL DEFAULT ('{}'),\n\t`last_sync_at` bigint,\n\t`last_error` longtext,\n\t`created_by_user_id` varchar(191),\n\t`created_at` bigint NOT NULL,\n\t`updated_at` bigint NOT NULL,\n\tCONSTRAINT `gmail_links_id` PRIMARY KEY(`id`),\n\tCONSTRAINT `gmail_links_mailbox_idx` UNIQUE(`mailbox_id`),\n\tCONSTRAINT `gmail_links_google_email_idx` UNIQUE(`google_email`)\n);",
+        "ALTER TABLE `gmail_links` ADD CONSTRAINT `gmail_links_mailbox_id_mailboxes_id_fk` FOREIGN KEY (`mailbox_id`) REFERENCES `mailboxes`(`id`) ON DELETE cascade ON UPDATE no action;",
+        "ALTER TABLE `gmail_links` ADD CONSTRAINT `gmail_links_created_by_user_id_users_id_fk` FOREIGN KEY (`created_by_user_id`) REFERENCES `users`(`id`) ON DELETE set null ON UPDATE no action;",
+        "ALTER TABLE `messages` ADD `gmail_message_id` varchar(191);",
+        "ALTER TABLE `messages` ADD `gmail_thread_id` longtext;",
+        "CREATE INDEX `gmail_links_status_idx` ON `gmail_links` (`status`,`updated_at`);",
+        "CREATE INDEX `gmail_links_created_by_idx` ON `gmail_links` (`created_by_user_id`);",
+        "CREATE INDEX `messages_gmail_message_idx` ON `messages` (`mailbox_id`,`gmail_message_id`);"
+      ]
     }
   ]
 }

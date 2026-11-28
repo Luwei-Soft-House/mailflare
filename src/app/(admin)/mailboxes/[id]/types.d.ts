@@ -9,6 +9,8 @@ export type MailboxDetail = {
 	type?: "personal" | "shared";
 	permission?: "read_only" | "send_as" | "send_on_behalf" | "full_access" | null;
 	canManageSharing?: boolean;
+	/** Administrators can link the mailbox to a Google Workspace account. */
+	canLinkGoogle?: boolean;
 	disabled?: boolean;
 	createdAt: string;
 	hostname: string;
@@ -69,4 +71,26 @@ export type SharedInboxAccessResponse = {
 	members: SharedInboxMember[];
 	availableUsers: SharedInboxAccount[];
 	error?: string;
+};
+
+export type GmailLinkView = {
+	id: string;
+	mailboxId: string;
+	googleEmail: string;
+	status: "syncing" | "active" | "error";
+	phase: "initial" | "incremental";
+	lastSyncAt: string | null;
+	lastError: string | null;
+	createdAt: string;
+};
+
+export type GmailLinkResponse = {
+	configured?: boolean;
+	link?: GmailLinkView | null;
+	queued?: boolean;
+	error?: string;
+};
+
+export type GoogleAccountCardProps = {
+	mailboxId: string;
 };

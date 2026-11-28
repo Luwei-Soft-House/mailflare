@@ -13,6 +13,7 @@ import { loadMessageAttachmentContents, storeMessageAttachments, validateAttachm
 import type { AttachmentContent } from "@/lib/email/attachment-types";
 import { getOutboundAttachmentMaxMb } from "@/lib/email/attachment-policy";
 import { getOutboundProviderConfig, sendThroughProvider } from "@/lib/email/outbound-provider";
+import { resolveMailboxOutboundProvider } from "@/lib/gmail/outbound";
 import { prepareCloudflareAttachments } from "@/lib/email/cloud-attachment-utils";
 import { ensureTrackingToken, getTrackingHostForSender } from "@/lib/tracking/open-tracking";
 import { setFollowUp } from "@/lib/follow-ups/service";
@@ -206,7 +207,7 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 	const db = getDb(env);
 	const toAddr = joinEmailAddressList(to);
 	try {
-		const provider = await getOutboundProviderConfig(env, from);
+		const provider = await resolveMailboxOutboundProvider(env, { mailboxId, from, inReplyTo: input.inReplyTo }, getOutboundProviderConfig);
 		// Cloudflare's 5 MiB cap forces big files into download links; Resend takes
 		// the attachments directly (the admin's outgoing limit still applies).
 		const prepared = provider.provider === "cloudflare"
@@ -254,6 +255,7 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 				status: "sent",
 				providerMessageId: response.messageId,
 				threadId,
+				...(response.gmailMessageId ? { gmailMessageId: response.gmailMessageId, gmailThreadId: response.gmailThreadId ?? null } : {}),
 			})
 			.where(eq(messages.id, messageId));
 		// Notes taken while the message waited in the queue keyed its conversation by

@@ -5,6 +5,7 @@ import { messages } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
+import { queueGmailPush } from "@/lib/gmail/sync";
 
 export async function POST(
 	_request: Request,
@@ -28,5 +29,6 @@ export async function POST(
 
 	const starred = !message.starred;
 	await db.update(messages).set({ starred }).where(eq(messages.id, message.id));
+	await queueGmailPush(env, [message.id]);
 	return NextResponse.json({ starred });
 }

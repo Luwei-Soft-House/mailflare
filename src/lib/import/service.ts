@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { messages } from "@/db/schema";
 import { storeMessageAttachments } from "@/lib/email/attachments";
@@ -11,6 +11,7 @@ import { getImportMessagePlacement } from "./destination";
 import type { ImportDestination } from "./destination-types";
 import { applyImportHints, getImportMessageHints } from "./message-hints-utils";
 import type { ImportMailboxResult, ImportMessageInput } from "./types";
+import type { GmailImportPlacement } from "./gmail-import-types";
 
 export async function importMessagesToMailbox(
 	env: CloudflareEnv,
@@ -46,6 +47,26 @@ export async function importMessagesToMailbox(
 	return result;
 }
 
+/**
+ * Stores one message fetched from a mailbox linked to Gmail through the same path as every
+ * other import (parse, threading, raw MIME and attachments in R2, contacts). The Gmail labels
+ * decide where it lands instead of an import destination. A message the mailbox already has
+ * (matched by Gmail id, then by Message-ID) is only linked to its Gmail id.
+ */
+export async function importGmailMessage(
+	env: CloudflareEnv,
+	input: { userId: string; mailboxId: string; raw: ArrayBuffer; gmail: GmailImportPlacement },
+): Promise<boolean> {
+	return importMessageToMailbox(env, {
+		userId: input.userId,
+		mailboxId: input.mailboxId,
+		destination: { type: "system", section: "inbox" },
+		filename: `gmail-${input.gmail.messageId}`,
+		raw: input.raw,
+		gmail: input.gmail,
+	});
+}
+
 async function importMessageToMailbox(
 	env: CloudflareEnv,
 	input: {
@@ -56,10 +77,19 @@ async function importMessageToMailbox(
 		raw: ArrayBuffer;
 		read?: boolean;
 		starred?: boolean;
+		gmail?: GmailImportPlacement;
 	},
 ): Promise<boolean> {
-	const parsed = await parseRawMime(input.raw);
 	const db = getDb(env);
+	if (input.gmail) {
+		const [mirrored] = await db
+			.select({ id: messages.id })
+			.from(messages)
+			.where(and(eq(messages.mailboxId, input.mailboxId), eq(messages.gmailMessageId, input.gmail.messageId)))
+			.limit(1);
+		if (mirrored) return false;
+	}
+	const parsed = await parseRawMime(input.raw);
 	const providerMessageId = parsed.messageId ?? `import:${input.filename}:${input.raw.byteLength}`;
 
 	const [existing] = await db
@@ -67,6 +97,14 @@ async function importMessageToMailbox(
 		.from(messages)
 		.where(and(eq(messages.mailboxId, input.mailboxId), eq(messages.providerMessageId, providerMessageId)))
 		.limit(1);
+	if (existing && input.gmail) {
+		// Already here (sent from this app, or received before the link): remember which Gmail copy it is.
+		await db
+			.update(messages)
+			.set({ gmailMessageId: input.gmail.messageId, gmailThreadId: input.gmail.threadId })
+			.where(and(eq(messages.id, existing.id), isNull(messages.gmailMessageId)));
+		return false;
+	}
 	if (existing) {
 		// Re-imports only add read/starred state, so local changes are never undone.
 		const read = existing.read || input.read === true;
@@ -83,9 +121,11 @@ async function importMessageToMailbox(
 	const toAddr = parsed.toAddr ?? "";
 	const createdAt = parsed.date ?? new Date();
 	const hints = getImportMessageHints(input.raw);
-	const placement = getImportMessagePlacement(applyImportHints(input.destination, hints));
-	const read = input.read ?? hints.read ?? placement.direction === "outbound";
-	const starred = input.starred ?? hints.starred ?? false;
+	const placement = input.gmail
+		? { direction: input.gmail.direction, status: input.gmail.status, folderId: input.gmail.folderId }
+		: getImportMessagePlacement(applyImportHints(input.destination, hints));
+	const read = input.gmail?.read ?? input.read ?? hints.read ?? placement.direction === "outbound";
+	const starred = input.gmail?.starred ?? input.starred ?? hints.starred ?? false;
 
 	await db.insert(messages).values({
 		id: messageId,
@@ -114,6 +154,7 @@ async function importMessageToMailbox(
 		}),
 		inReplyTo: parsed.inReplyTo,
 		references: parsed.references.length ? parsed.references.join(" ") : null,
+		...(input.gmail ? { gmailMessageId: input.gmail.messageId, gmailThreadId: input.gmail.threadId } : {}),
 		createdAt,
 	});
 
