@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ensureGoogleCalendarLinks } from "@/lib/google-calendar/sync";
 import { getGmailLink, isGmailConfigured, linkMailboxToGmail, requestGmailSync, toGmailLinkSummary, unlinkMailboxFromGmail } from "./links";
 
 const noStore = { "Cache-Control": "no-store" };
@@ -23,6 +24,8 @@ export async function gmailLinkPost(env: CloudflareEnv, request: Request, mailbo
 	}
 	const result = await linkMailboxToGmail(env, { mailboxId, googleEmail: body.googleEmail, actorUserId });
 	if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+	// The owner's Google Calendar follows the account of their own mailbox; the cron would start it too.
+	await ensureGoogleCalendarLinks(env).catch((error) => console.error("Google Calendar link could not be started", error));
 	return NextResponse.json({ configured: true, link: result.link }, { headers: noStore });
 }
 

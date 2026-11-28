@@ -36,6 +36,7 @@ Uma pasta local é exclusiva e um rótulo não é; por isso só mensagens **fora
 1. Acesse <https://console.cloud.google.com/> com uma conta administradora do Workspace.
 2. Crie um projeto (por exemplo `luwei-mail`) ou escolha um existente.
 3. Em **APIs e serviços → Biblioteca**, procure **Gmail API** e clique em **Ativar**.
+4. Para sincronizar a agenda, ative também a **Google Calendar API** no mesmo projeto.
 
 ### 2. Conta de serviço e chave JSON
 
@@ -52,8 +53,10 @@ Uma pasta local é exclusiva e um rótulo não é; por isso só mensagens **fora
 3. Clique em **Adicionar novo**, informe o **ID do cliente** da conta de serviço e, em **Escopos do OAuth**, exatamente:
 
    ```
-   https://www.googleapis.com/auth/gmail.modify
+   https://www.googleapis.com/auth/gmail.modify,https://www.googleapis.com/auth/calendar
    ```
+
+   O escopo `calendar` é só para a sincronização da agenda. Sem ele o Gmail continua funcionando (cada escopo tem o próprio token) e a agenda fica com erro de autorização até ele ser incluído. Para incluí-lo numa delegação existente, edite a linha do Client ID e acrescente o escopo separado por vírgula.
 
 4. Clique em **Autorizar**. A liberação pode levar alguns minutos (às vezes até 24 h) para valer.
 
@@ -94,6 +97,21 @@ curl -X DELETE "$APP_URL/api/v1/mailboxes/<id>/gmail" -H "Authorization: Bearer 
 
 Desvincular para a sincronização e devolve o envio ao provedor do domínio; as mensagens já copiadas continuam na caixa.
 
+## Agenda (Google Agenda nos dois sentidos)
+
+Cada pessoa que tem uma caixa **pessoal** vinculada ao Gmail passa a ter a agenda do Luwei Mail sincronizada com a agenda **principal** da mesma conta Google. O vínculo é criado sozinho (ao vincular a caixa ou no cron de 5 minutos) e cada pessoa vê e controla o dela em **Agenda → menu da seta → Google Agenda** (sincronizar agora, desligar, ligar de novo).
+
+| Etapa | O que acontece |
+| --- | --- |
+| Carga inicial | Lista os eventos de 90 dias atrás em diante (`events.list`, páginas de 50) e guarda o `nextSyncToken`. Depois envia ao Google os eventos que só existiam aqui. |
+| Incremental | A cada 5 minutos, `events.list` com o `syncToken` traz só o que mudou. Token expirado (410) refaz a listagem sem duplicar, porque as linhas são casadas pelo id do Google. |
+| Daqui para o Google | Criar, editar ou excluir um evento (tela, API ou assistente) enfileira `gcal.push`. Convidados nunca recebem e-mail do Google (`sendUpdates=none`); respostas de convidados já registradas no Google são preservadas. |
+| Conflito | Vence o lado que mudou por último: o `updated` do Google contra o `updated_at` da linha. |
+| Recorrência | Diária, semanal, dias da semana e mensal (dia do mês), com fim e exclusões, viram série aqui. Regras sem equivalente (a cada 2 semanas, "segunda terça", COUNT…) ficam como ocorrências avulsas de 90 dias atrás até 1 ano à frente, cada uma editável. Uma ocorrência editada no Google vira um evento próprio e uma lacuna na série; ao editar a série aqui, essas ocorrências não são apagadas lá. |
+| Dia inteiro | Eventos de dia inteiro viram meia-noite a meia-noite no fuso; o que vai daqui com esse formato volta como dia inteiro. |
+| Convites | Eventos criados a partir de convites recebidos por e-mail continuam respondidos pelo e-mail; o Google é só ligado a eles (pelo UID), sem duplicar. |
+| Desligar | Para a sincronização e mantém os eventos dos dois lados; o vínculo não é recriado automaticamente. |
+
 ## Erros comuns
 
 | Mensagem | Causa provável |
@@ -103,6 +121,8 @@ Desvincular para a sincronização e devolve o envio ao provedor do domínio; as
 | `Google refused the impersonation (invalid_grant)` | O endereço não existe no Workspace, está suspenso ou pertence a outra organização sem delegação. |
 | `Gmail API: Gmail API has not been used in project…` | A Gmail API não foi ativada no projeto da conta de serviço. |
 | `Google answered for …; use the account's primary address` | Foi informado um alias; vincule o endereço principal da conta. |
+| Agenda: `…authorise its Client ID for the https://www.googleapis.com/auth/calendar scope…` | O escopo `calendar` ainda não foi incluído na delegação em todo o domínio. |
+| Agenda: `Google Calendar API has not been used in project…` | A Google Calendar API não foi ativada no projeto da conta de serviço. |
 
 ## Limitações conhecidas
 
@@ -113,3 +133,4 @@ Desvincular para a sincronização e devolve o envio ao provedor do domínio; as
 - Só as ações do painel web (ler, estrelar, mover, lixeira, spam, arquivar, em mensagem única ou em lote) voltam ao Gmail. Ações pela API JMAP (apps móveis), pelo assistente/MCP e o "cancelar inscrição e apagar" ainda não são enviadas; a próxima mudança feita no Gmail prevalece.
 - A importação inicial cobre 30 dias; mensagens mais antigas podem ser trazidas pela importação IMAP já existente.
 - A sincronização é periódica (5 minutos) e não usa notificações push do Gmail (Pub/Sub).
+- Agenda: só a agenda principal da conta é sincronizada; cores do Google e anexos de evento não são copiados; eventos de "local de trabalho" são ignorados. Mudar o fuso de todos os eventos em Configurações não é enviado ao Google.

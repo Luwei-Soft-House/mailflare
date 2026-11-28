@@ -202,6 +202,38 @@ export const mailboxAccess = sqliteTable(
  * are synchronised; `history_id` is the Gmail history position the incremental
  * sync resumes from and `sync_cursor` (JSON) the page it stopped at.
  */
+/**
+ * A user's personal calendar mirrored with the primary calendar of their Google Workspace
+ * account, through the same domain-wide delegated service account as Gmail.
+ */
+export const googleCalendarLinks = sqliteTable(
+	"google_calendar_links",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		googleEmail: text("google_email").notNull(),
+		/** `disabled` keeps the row so the link is not created again automatically. */
+		status: text("status", { enum: ["syncing", "active", "error", "disabled"] }).notNull().default("syncing"),
+		syncToken: text("sync_token"),
+		syncCursor: text("sync_cursor").notNull().default("{}"),
+		lastSyncAt: timestamp("last_sync_at"),
+		lastError: text("last_error"),
+		createdAt: timestamp("created_at")
+			.notNull()
+			.$defaultFn(() => new Date()),
+		updatedAt: timestamp("updated_at")
+			.notNull()
+			.$defaultFn(() => new Date()),
+	},
+	(t) => [
+		uniqueIndex("google_calendar_links_user_idx").on(t.userId),
+		uniqueIndex("google_calendar_links_google_email_idx").on(t.googleEmail),
+		index("google_calendar_links_status_idx").on(t.status, t.updatedAt),
+	],
+);
+
 export const gmailLinks = sqliteTable(
 	"gmail_links",
 	{
@@ -701,12 +733,24 @@ export const calendarEvents = sqliteTable(
 		inviteSequence: integer("invite_sequence"),
 		/** JSON map of guest address to accepted, tentative or declined, filled from their replies to an invitation this user sent. */
 		attendeeResponses: text("attendee_responses"),
+		/** Google Calendar link the event is mirrored with; null for events that live only here. */
+		googleLinkId: text("google_link_id"),
+		/** Event id in the user's primary Google Calendar (an instance id for one occurrence of a Google series). */
+		googleEventId: text("google_event_id"),
+		/** Google series this row is one occurrence of, when the series' rule has no local equivalent. */
+		googleRecurringEventId: text("google_recurring_event_id"),
+		/** Original start of a Google occurrence edited apart from its series; the series' row excludes that start. */
+		googleOriginalStartAt: timestamp("google_original_start_at"),
+		/** Google's `updated` time of the version last applied or pushed, to settle concurrent edits. */
+		googleUpdatedAt: timestamp("google_updated_at"),
 		createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
 		updatedAt: timestamp("updated_at").notNull().$defaultFn(() => new Date()),
 	},
 	(t) => [
 		index("calendar_events_user_starts_idx").on(t.userId, t.startsAt),
 		index("calendar_events_mailbox_idx").on(t.mailboxId),
+		index("calendar_events_google_idx").on(t.googleLinkId, t.googleEventId),
+		index("calendar_events_google_series_idx").on(t.googleLinkId, t.googleRecurringEventId),
 	],
 );
 

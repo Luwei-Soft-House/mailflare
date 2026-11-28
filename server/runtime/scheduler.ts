@@ -8,6 +8,7 @@ import { runFollowUpReminders } from "@/lib/follow-ups/service";
 import { runCalendarReminders } from "@/lib/calendar/reminders";
 import { sweepImportJobs } from "@/lib/import/jobs";
 import { runScheduledGmailSync } from "@/lib/gmail/sync";
+import { runScheduledGoogleCalendarSync } from "@/lib/google-calendar/sync";
 import { sweepOrphanedRawMail } from "@/lib/email/raw-sweeper";
 
 /** Fire the daily 02:00 UTC backup and the recurring maintenance jobs, matching the cron triggers in wrangler.jsonc. */
@@ -22,6 +23,7 @@ export function startScheduler(env: CloudflareEnv) {
 		runCalendarReminders(env, now).catch((error) => console.error("Calendar reminders failed", error));
 		// The Worker's cron fires every five minutes; the minute tick here matches it.
 		if (now.getUTCMinutes() % 5 === 0) runScheduledGmailSync(env, now).catch((error) => console.error("Gmail sync scheduling failed", error));
+		if (now.getUTCMinutes() % 5 === 0) runScheduledGoogleCalendarSync(env, now).catch((error) => console.error("Google Calendar sync scheduling failed", error));
 		const day = now.toISOString().slice(0, 10);
 		if (now.getUTCHours() !== 2 || lastRunDay === day) return;
 		lastRunDay = day;

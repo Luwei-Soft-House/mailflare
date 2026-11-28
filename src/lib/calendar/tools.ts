@@ -1,4 +1,5 @@
 import { and, eq, gte, lt, ne, or } from "drizzle-orm";
+import { googleIdsOf, queueGoogleCalendarPush } from "@/lib/google-calendar/sync";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { calendarEvents } from "@/db/schema";
@@ -112,6 +113,7 @@ export async function runCalendarTool(context: CalendarToolContext, name: Calend
 		if (input.repeat === "weekdays" && !repeatDays.length) throw new Error("Choose at least one weekday");
 		const event = { id: newId("evt"), userId: context.user.id, title: input.title as string, startsAt, endsAt, description: input.description as string ?? "", location: input.location as string ?? "", timeZone, color: normalizeCalendarColor(input.color as string | undefined), repeat: input.repeat as "none" | "daily" | "weekly" | "monthly" | "weekdays", repeatDays: JSON.stringify(repeatDays), attendees: JSON.stringify(input.attendees ?? []), repeatAnchorDay: input.repeat === "monthly" ? zonedDateFields(startsAt, timeZone).getUTCDate() : null };
 		await db.insert(calendarEvents).values(event);
+		await queueGoogleCalendarPush(context.env, context.user.id, { eventIds: [event.id] });
 		return { eventId: event.id, status: "created" };
 	}
 	if (name === "update_events") {
@@ -132,12 +134,15 @@ export async function runCalendarTool(context: CalendarToolContext, name: Calend
 			const timeZone = item.timeZone ? normalizeTimeZone(item.timeZone) : normalizeTimeZone(row.timeZone);
 			await db.update(calendarEvents).set({ title: item.title ?? row.title, description: item.description ?? row.description, location: item.location ?? row.location, startsAt, endsAt, timeZone, color: item.color ? normalizeCalendarColor(item.color) : row.color, repeat: item.repeat ?? row.repeat, repeatDays: item.repeatDays ? JSON.stringify(normalizeCalendarRepeatDays(item.repeatDays)) : row.repeatDays, repeatAnchorDay: (item.repeat ?? row.repeat) === "monthly" ? zonedDateFields(startsAt, timeZone).getUTCDate() : null, attendees: item.attendees ? JSON.stringify(item.attendees) : row.attendees, updatedAt: new Date() }).where(and(eq(calendarEvents.id, row.id), eq(calendarEvents.userId, context.user.id)));
 		}
+		await queueGoogleCalendarPush(context.env, context.user.id, { eventIds: ids });
 		return { eventIds: ids, status: "updated" };
 	}
 	const ids = input.eventIds as string[];
 	if (new Set(ids).size !== ids.length || ids.some((value) => parseCalendarOccurrenceId(value))) throw new Error("Use unique series IDs for deletion");
 	const existing = await Promise.all(ids.map(async (eventId) => (await db.select({ id: calendarEvents.id }).from(calendarEvents).where(and(eq(calendarEvents.id, eventId), eq(calendarEvents.userId, context.user.id))).limit(1))[0]));
 	if (existing.some((row) => !row)) throw new Error("Event not found");
+	const googleIds = await googleIdsOf(context.env, context.user.id, ids);
 	for (const eventId of ids) await db.delete(calendarEvents).where(and(eq(calendarEvents.id, eventId), eq(calendarEvents.userId, context.user.id)));
+	await queueGoogleCalendarPush(context.env, context.user.id, { deleted: googleIds });
 	return { eventIds: ids, status: "deleted" };
 }

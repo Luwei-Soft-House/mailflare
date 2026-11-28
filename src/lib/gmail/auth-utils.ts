@@ -1,6 +1,7 @@
 import type { GoogleServiceAccount } from "./gmail-types";
 
 export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.modify";
+export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar";
 export const GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token";
 /** Google accepts assertions valid for at most an hour. */
 const ASSERTION_LIFETIME_SECONDS = 3600;
@@ -86,10 +87,10 @@ export function clearGmailTokenCache(): void {
 }
 
 /** Explains the token endpoint's refusals in terms of the setup steps in docs/google-workspace.md. */
-export function describeTokenError(status: number, body: { error?: string; error_description?: string } | null): string {
+export function describeTokenError(status: number, body: { error?: string; error_description?: string } | null, scope = GMAIL_SCOPE): string {
 	const code = body?.error ?? "";
 	if (code === "unauthorized_client") {
-		return "Google refused the service account: authorise its Client ID for the gmail.modify scope under domain-wide delegation in the Admin Console";
+		return `Google refused the service account: authorise its Client ID for the ${scope} scope under domain-wide delegation in the Admin Console`;
 	}
 	if (code === "invalid_grant") {
 		return `Google refused the impersonation (${body?.error_description ?? "invalid_grant"}): check that the address exists in Google Workspace and the server clock`;
@@ -97,24 +98,29 @@ export function describeTokenError(status: number, body: { error?: string; error
 	return `Google token request failed (${status}${code ? `: ${code}` : ""})`;
 }
 
+/**
+ * An access token impersonating `subject` for one scope. Each scope gets its own token, so a
+ * scope the Admin Console has not authorised (Calendar, say) never breaks another (Gmail).
+ */
 export async function getGmailAccessToken(
 	account: GoogleServiceAccount,
 	subject: string,
-	options: { fetch?: typeof fetch; now?: () => number } = {},
+	options: { fetch?: typeof fetch; now?: () => number; scope?: string } = {},
 ): Promise<string> {
 	const now = options.now ?? Date.now;
-	const cacheKey = `${account.clientEmail}\n${subject.toLowerCase()}`;
+	const scope = options.scope ?? GMAIL_SCOPE;
+	const cacheKey = `${account.clientEmail}\n${subject.toLowerCase()}\n${scope}`;
 	const cached = tokenCache.get(cacheKey);
 	if (cached && cached.expiresAt - 60_000 > now()) return cached.token;
 
-	const assertion = await signRs256Jwt(buildAssertionClaims(account, subject, Math.floor(now() / 1000)), account.privateKey, account.privateKeyId);
+	const assertion = await signRs256Jwt(buildAssertionClaims(account, subject, Math.floor(now() / 1000), scope), account.privateKey, account.privateKeyId);
 	const response = await (options.fetch ?? fetch)(account.tokenUri, {
 		method: "POST",
 		headers: { "Content-Type": "application/x-www-form-urlencoded" },
 		body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }).toString(),
 	});
 	const body = (await response.json().catch(() => null)) as { access_token?: string; expires_in?: number; error?: string; error_description?: string } | null;
-	if (!response.ok || !body?.access_token) throw new Error(describeTokenError(response.status, body));
+	if (!response.ok || !body?.access_token) throw new Error(describeTokenError(response.status, body, scope));
 	tokenCache.set(cacheKey, { token: body.access_token, expiresAt: now() + (body.expires_in ?? 3600) * 1000 });
 	return body.access_token;
 }

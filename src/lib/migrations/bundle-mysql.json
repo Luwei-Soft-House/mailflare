@@ -355,6 +355,21 @@
         "CREATE INDEX `gmail_links_created_by_idx` ON `gmail_links` (`created_by_user_id`);",
         "CREATE INDEX `messages_gmail_message_idx` ON `messages` (`mailbox_id`,`gmail_message_id`);"
       ]
+    },
+    {
+      "name": "0014_google_calendar_links.sql",
+      "statements": [
+        "CREATE TABLE `google_calendar_links` (\n\t`id` varchar(191) NOT NULL,\n\t`user_id` varchar(191) NOT NULL,\n\t`google_email` varchar(191) NOT NULL,\n\t`status` varchar(64) NOT NULL DEFAULT 'syncing',\n\t`sync_token` longtext,\n\t`sync_cursor` longtext NOT NULL DEFAULT ('{}'),\n\t`last_sync_at` bigint,\n\t`last_error` longtext,\n\t`created_at` bigint NOT NULL,\n\t`updated_at` bigint NOT NULL,\n\tCONSTRAINT `google_calendar_links_id` PRIMARY KEY(`id`),\n\tCONSTRAINT `google_calendar_links_user_idx` UNIQUE(`user_id`),\n\tCONSTRAINT `google_calendar_links_google_email_idx` UNIQUE(`google_email`)\n);",
+        "ALTER TABLE `google_calendar_links` ADD CONSTRAINT `google_calendar_links_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE cascade ON UPDATE no action;",
+        "ALTER TABLE `calendar_events` ADD `google_link_id` varchar(191);",
+        "ALTER TABLE `calendar_events` ADD `google_event_id` varchar(191);",
+        "ALTER TABLE `calendar_events` ADD `google_recurring_event_id` varchar(191);",
+        "ALTER TABLE `calendar_events` ADD `google_original_start_at` bigint;",
+        "ALTER TABLE `calendar_events` ADD `google_updated_at` bigint;",
+        "CREATE INDEX `google_calendar_links_status_idx` ON `google_calendar_links` (`status`,`updated_at`);",
+        "CREATE INDEX `calendar_events_google_idx` ON `calendar_events` (`google_link_id`,`google_event_id`);",
+        "CREATE INDEX `calendar_events_google_series_idx` ON `calendar_events` (`google_link_id`,`google_recurring_event_id`);"
+      ]
     }
   ]
 }

@@ -24,6 +24,7 @@ interface CloudflareEnv {
 		| import("./src/lib/email/webhooks").WebhookRetryMessage
 		| import("./src/lib/import/jobs-types").ImportJobMessage
 		| import("./src/lib/gmail/gmail-types").GmailQueueMessage
+		| import("./src/lib/google-calendar/google-calendar-types").GoogleCalendarQueueMessage
 	>;
 	ASSETS: Fetcher;
 	IMAGES: ImagesBinding;
