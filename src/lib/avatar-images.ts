@@ -5,11 +5,14 @@ export function avatarPreviewKeyFor(key: string): string {
 	return `${key}:preview`;
 }
 
+/** What the browser re-encodes avatars to: WebP, or JPEG where WebP cannot be encoded (Safari). */
+const OPTIMIZED_AVATAR_TYPES = new Set(["image/webp", "image/jpeg"]);
+
 export function getOptimizedAvatarFiles(form: FormData): { full: File; preview: File } | null {
 	const full = form.get("file");
 	const preview = form.get("preview");
 	if (!(full instanceof File) || !(preview instanceof File)) return null;
-	if (full.type !== "image/webp" || preview.type !== "image/webp") return null;
+	if (!OPTIMIZED_AVATAR_TYPES.has(full.type) || !OPTIMIZED_AVATAR_TYPES.has(preview.type)) return null;
 	if (!full.size || full.size > MAX_STORED_AVATAR_SIZE) return null;
 	if (!preview.size || preview.size > MAX_PREVIEW_AVATAR_SIZE) return null;
 	return { full, preview };
@@ -22,10 +25,10 @@ export async function storeAvatarImages(
 	preview: File,
 ): Promise<void> {
 	await bucket.put(avatarPreviewKeyFor(key), await preview.arrayBuffer(), {
-		httpMetadata: { contentType: "image/webp" },
+		httpMetadata: { contentType: preview.type },
 	});
 	await bucket.put(key, await full.arrayBuffer(), {
-		httpMetadata: { contentType: "image/webp" },
+		httpMetadata: { contentType: full.type },
 	});
 }
 
