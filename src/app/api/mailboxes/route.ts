@@ -96,9 +96,11 @@ export async function POST(request: Request) {
 		localPart,
 		displayName: parsed.data.displayName,
 		type: mailboxType,
+		// A new mailbox answers only on its own domain; "all domains" is turned on explicitly.
+		useAllDomains: false,
 	});
 	try {
-		await ensureMailboxDomainRouting(env, db, { id, domainId: domain.id, localPart, useAllDomains: true });
+		await ensureMailboxDomainRouting(env, db, { id, domainId: domain.id, localPart, useAllDomains: false });
 	} catch (err) {
 		await db.delete(mailboxes).where(eq(mailboxes.id, id));
 		const message = err instanceof Error ? err.message : "Failed to create Cloudflare routing rule";

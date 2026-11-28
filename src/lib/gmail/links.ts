@@ -5,8 +5,8 @@ import { isMissingTableError } from "@/lib/database-errors";
 import { newId } from "@/lib/ids";
 import { GmailClient } from "./api";
 import type { GmailLinkSummary, GmailSyncCursor } from "./gmail-types";
-import { claimGmailSync, enqueueGmailSync } from "./sync";
-import { normalizeGoogleEmail, parseSyncCursor } from "./sync-utils";
+import { claimGmailSync, enqueueGmailSync, newGmailSyncStep } from "./sync";
+import { normalizeGoogleEmail, parseSyncCursor, restartCursor, serializeSyncCursor } from "./sync-utils";
 
 type LinkRow = typeof gmailLinks.$inferSelect;
 
@@ -72,12 +72,14 @@ export async function linkMailboxToGmail(
 	}
 
 	const now = new Date();
-	const cursor: GmailSyncCursor = { phase: "initial", startHistoryId: profile.historyId };
+	const cursor: GmailSyncCursor = restartCursor(profile.historyId, now.getTime());
+	// Relinking replaces the cursor, so a step still queued for the previous link is ignored.
+	const step = newGmailSyncStep();
 	const values = {
 		googleEmail,
 		status: "syncing" as const,
 		historyId: null,
-		syncCursor: JSON.stringify(cursor),
+		syncCursor: serializeSyncCursor(cursor, { step }),
 		lastError: null,
 		updatedAt: now,
 	};
@@ -91,7 +93,7 @@ export async function linkMailboxToGmail(
 			.values({ id: newId("gml"), mailboxId: input.mailboxId, createdByUserId: input.actorUserId, createdAt: now, ...values })
 			.returning();
 	}
-	await enqueueGmailSync(env, row.id);
+	await enqueueGmailSync(env, row.id, step);
 	return { ok: true, link: toGmailLinkSummary(row) };
 }
 
@@ -105,8 +107,9 @@ export async function unlinkMailboxFromGmail(env: CloudflareEnv, mailboxId: stri
 export async function requestGmailSync(env: CloudflareEnv, mailboxId: string): Promise<{ link: GmailLinkSummary | null; queued: boolean }> {
 	const link = await getGmailLink(env, mailboxId);
 	if (!link) return { link: null, queued: false };
-	const queued = await claimGmailSync(env, link.id);
-	if (queued) await enqueueGmailSync(env, link.id);
+	const step = await claimGmailSync(env, link.id);
+	if (step) await enqueueGmailSync(env, link.id, step);
+	const queued = step !== null;
 	const fresh = await getGmailLink(env, mailboxId);
 	return { link: fresh ? toGmailLinkSummary(fresh) : null, queued };
 }

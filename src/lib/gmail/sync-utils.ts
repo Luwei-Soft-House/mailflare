@@ -7,6 +7,8 @@ import type {
 	GmailOutboundRoute,
 	GmailPushState,
 	GmailSyncCursor,
+	GmailSyncStep,
+	GmailSyncWork,
 } from "./gmail-types";
 
 /** How far back a new link (or a sync whose history expired) reads. */
@@ -15,12 +17,21 @@ export const INITIAL_SYNC_DAYS = 30;
 export const GMAIL_CHUNK_SIZE = 20;
 /** History records read per queue message. */
 export const GMAIL_HISTORY_PAGE_SIZE = 100;
+/** Locally deleted ids (database only, no Gmail call) handled per queue message. */
+export const GMAIL_DELETE_BATCH = 450;
+/** Recoverable failures a message may have before the sync records it and moves on. */
+export const GMAIL_MAX_MESSAGE_ATTEMPTS = 5;
 
 /** Local statuses the sync may overwrite; queued, scheduled, draft and failed sends belong to the app. */
 export const SYNCABLE_STATUSES = ["received", "sent", "archived", "spam", "trash"] as const;
 
-export function initialSyncQuery(days = INITIAL_SYNC_DAYS): string {
-	return `newer_than:${days}d`;
+/**
+ * The recent-mail listing. `beforeSeconds` bounds it to the moment the listing started, so
+ * mail that arrives meanwhile is left to history, which announces it as new.
+ */
+export function initialSyncQuery(beforeSeconds?: number, days = INITIAL_SYNC_DAYS): string {
+	const query = `newer_than:${days}d`;
+	return beforeSeconds && Number.isFinite(beforeSeconds) ? `${query} before:${Math.floor(beforeSeconds)}` : query;
 }
 
 /**
@@ -104,24 +115,121 @@ export function advanceHistoryCursor(
 }
 
 /** After an expired history id: list recent mail again, then continue from the profile's history id. */
-export function restartCursor(profileHistoryId: string): GmailSyncCursor {
-	return { phase: "initial", startHistoryId: profileHistoryId };
+export function restartCursor(profileHistoryId: string, now = Date.now()): GmailSyncCursor {
+	return { phase: "initial", startHistoryId: profileHistoryId, startedAt: Math.floor(now / 1000) };
 }
 
 export function parseSyncCursor(value: string | null | undefined): GmailSyncCursor | null {
 	try {
-		const parsed = JSON.parse(value ?? "") as Partial<GmailSyncCursor>;
-		if (parsed.phase === "initial" && typeof parsed.startHistoryId === "string") return parsed as GmailSyncCursor;
-		if (parsed.phase === "incremental") return parsed as GmailSyncCursor;
+		const parsed = JSON.parse(value ?? "") as Partial<GmailSyncCursor> & GmailSyncStep;
+		if (parsed.phase !== "incremental" && !(parsed.phase === "initial" && typeof parsed.startHistoryId === "string")) return null;
+		// The step belongs to the queue protocol, not to the position.
+		const cursor = { ...parsed };
+		delete cursor.step;
+		delete cursor.claimed;
+		if (cursor.work && !isSyncWork(cursor.work)) delete cursor.work;
+		if (cursor.phase === "initial" && "startedAt" in cursor && typeof cursor.startedAt !== "number") delete cursor.startedAt;
+		return cursor as GmailSyncCursor;
 	} catch {
 		// An unreadable cursor restarts the sync.
 	}
 	return null;
 }
 
+function isSyncWork(value: unknown): value is GmailSyncWork {
+	const work = value as Partial<GmailSyncWork> | null;
+	return !!work && Array.isArray(work.added) && Array.isArray(work.relabeled) && Array.isArray(work.deleted);
+}
+
+/** The step token stored next to the cursor, whatever the cursor holds. */
+export function parseSyncStep(value: string | null | undefined): GmailSyncStep {
+	try {
+		const parsed = JSON.parse(value ?? "") as GmailSyncStep | null;
+		return {
+			...(typeof parsed?.step === "string" ? { step: parsed.step } : {}),
+			...(parsed?.claimed === true ? { claimed: true } : {}),
+		};
+	} catch {
+		return {};
+	}
+}
+
+/** The `sync_cursor` column value: the position plus the step that may run it. */
+export function serializeSyncCursor(cursor: GmailSyncCursor | null, step: GmailSyncStep = {}): string {
+	return JSON.stringify({
+		...(cursor ?? {}),
+		...(step.step ? { step: step.step } : {}),
+		...(step.claimed ? { claimed: true } : {}),
+	});
+}
+
+export function hasSyncWork(work: GmailSyncWork | null | undefined): work is GmailSyncWork {
+	return !!work && (work.added.length > 0 || work.relabeled.length > 0 || work.deleted.length > 0);
+}
+
+/**
+ * The part of the pending work one queue message handles: at most `budget` Gmail fetches
+ * (new messages first, then relabels) and `deleteBudget` local deletions.
+ */
+export function takeSyncWorkSlice(
+	work: GmailSyncWork,
+	budget = GMAIL_CHUNK_SIZE,
+	deleteBudget = GMAIL_DELETE_BATCH,
+): { slice: GmailSyncWork; rest: GmailSyncWork } {
+	const added = work.added.slice(0, budget);
+	const relabeled = work.relabeled.slice(0, Math.max(budget - added.length, 0));
+	const deleted = work.deleted.slice(0, deleteBudget);
+	return {
+		slice: { added, relabeled, deleted },
+		rest: {
+			added: work.added.slice(added.length),
+			relabeled: work.relabeled.slice(relabeled.length),
+			deleted: work.deleted.slice(deleted.length),
+			...(work.attempts ? { attempts: work.attempts } : {}),
+		},
+	};
+}
+
+/**
+ * Puts the ids that failed back at the end of the pending work, counting the attempt. An id
+ * that reached `maxAttempts` is given up (returned in `abandoned`) so a message Gmail keeps
+ * failing on cannot hold the cursor forever. Null when nothing is left.
+ */
+export function settleSyncWork(
+	rest: GmailSyncWork,
+	failed: { added: readonly string[]; relabeled: readonly string[] },
+	maxAttempts = GMAIL_MAX_MESSAGE_ATTEMPTS,
+): { work: GmailSyncWork | null; abandoned: string[] } {
+	const previous = rest.attempts ?? {};
+	const attempts: Record<string, number> = {};
+	for (const id of [...rest.added, ...rest.relabeled]) {
+		if (previous[id]) attempts[id] = previous[id];
+	}
+	const abandoned: string[] = [];
+	const retry = (ids: readonly string[]) => ids.filter((id) => {
+		const count = (previous[id] ?? 0) + 1;
+		if (count >= maxAttempts) {
+			abandoned.push(id);
+			return false;
+		}
+		attempts[id] = count;
+		return true;
+	});
+	const work: GmailSyncWork = {
+		added: [...rest.added, ...retry(failed.added)],
+		relabeled: [...rest.relabeled, ...retry(failed.relabeled)],
+		deleted: rest.deleted,
+		...(Object.keys(attempts).length ? { attempts } : {}),
+	};
+	return { work: hasSyncWork(work) ? work : null, abandoned };
+}
+
 /**
  * The Gmail calls that make a message match its local state. Sent and other outbound
  * statuses leave the inbox labels alone; only labels whose name matches a local folder move.
+ * A local folder is exclusive while Gmail labels are not, so putting a message in a folder
+ * (or archiving it out of one) also removes the other user labels: otherwise the next sync
+ * would read the old label back and return the message to the previous folder.
  */
 export function planGmailLabelChanges(
 	currentLabelIds: readonly string[] | undefined,
@@ -148,18 +256,23 @@ export function planGmailLabelChanges(
 		if (local.status === "spam") {
 			want("SPAM", true);
 			want("INBOX", false);
-		} else if (local.status === "received") {
+		} else if (local.status === "received" || local.status === "archived") {
 			want("SPAM", false);
 			const folderLabel = local.folderName ? labelIdsByName.get(local.folderName) : undefined;
+			const otherUserLabels = (keep?: string) => {
+				for (const id of labelIdsByName.values()) if (id !== keep) want(id, false);
+			};
 			if (folderLabel) {
 				want(folderLabel, true);
 				want("INBOX", false);
+				otherUserLabels(folderLabel);
+			} else if (local.status === "archived") {
+				want("INBOX", false);
+				// Archived out of every folder; a local folder Gmail has no label for leaves the labels alone.
+				if (!local.folderName) otherUserLabels();
 			} else if (!local.folderName) {
 				want("INBOX", true);
 			}
-		} else if (local.status === "archived") {
-			want("SPAM", false);
-			want("INBOX", false);
 		}
 	}
 	plan.addLabelIds = [...add];

@@ -13,8 +13,45 @@ export type GmailLinkStatus = "syncing" | "active" | "error";
  * walks `users.history.list` from the link's `history_id`, keeping the page it stopped at.
  */
 export type GmailSyncCursor =
-	| { phase: "initial"; startHistoryId: string; pageToken?: string; imported?: number }
-	| { phase: "incremental"; pageToken?: string };
+	| {
+		phase: "initial";
+		startHistoryId: string;
+		/** Epoch seconds when the profile's history id was read; the listing stops there. */
+		startedAt?: number;
+		/** Next page of the listing to read. */
+		pageToken?: string;
+		imported?: number;
+		/** The last page has been read; once `work` is empty the sync moves to history. */
+		listed?: boolean;
+		work?: GmailSyncWork;
+	}
+	| {
+		phase: "incremental";
+		/** Next history page to read. */
+		pageToken?: string;
+		/** Set when the page in `work` was the last one: the history id to store once it is done. */
+		endHistoryId?: string;
+		work?: GmailSyncWork;
+	};
+
+/**
+ * Ids read from a listing or history page and not processed yet. Each queue message takes a
+ * bounded slice, so a page with thousands of ids (a bulk relabel in Gmail) spreads over many
+ * invocations. `attempts` counts recoverable failures per id; after a few the id is dropped.
+ */
+export type GmailSyncWork = {
+	added: string[];
+	relabeled: string[];
+	deleted: string[];
+	attempts?: Record<string, number>;
+};
+
+/**
+ * Identifies the one queued step allowed to run the cursor. The queue delivers at least once,
+ * so a step first claims the cursor (`claimed`) with a conditional update; a redelivered or
+ * duplicated message then finds another step or a claimed cursor and does nothing.
+ */
+export type GmailSyncStep = { step?: string; claimed?: boolean };
 
 /** What the admin panel and the API see. */
 export type GmailLinkSummary = {
@@ -30,7 +67,7 @@ export type GmailLinkSummary = {
 
 export type GmailQueueMessage =
 	/** Runs one chunk of a link's sync and queues the next one while there is more. */
-	| { kind: "gmail.sync"; linkId: string }
+	| { kind: "gmail.sync"; linkId: string; step?: string }
 	/** Pushes the local read, star and folder state of these messages back to Gmail. */
 	| { kind: "gmail.push"; mailboxId: string; messageIds: string[] };
 

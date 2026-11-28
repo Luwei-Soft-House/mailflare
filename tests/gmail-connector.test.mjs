@@ -194,8 +194,10 @@ test("an expired history id is recognised and restarts from recent mail", async 
 	const error = await client.listHistory({ startHistoryId: "1", maxResults: 10 }).catch((caught) => caught);
 	assert.equal(api.isHistoryExpiredError(error), true);
 	assert.equal(api.isPermanentGmailError(error), true);
-	assert.deepEqual(sync.restartCursor("999"), { phase: "initial", startHistoryId: "999" });
+	assert.deepEqual(sync.restartCursor("999", 1_700_000_000_500), { phase: "initial", startHistoryId: "999", startedAt: 1_700_000_000 });
 	assert.equal(sync.initialSyncQuery(), "newer_than:30d");
+	assert.equal(sync.initialSyncQuery(1_700_000_000), "newer_than:30d before:1700000000");
+	assert.equal(sync.parseSyncCursor(JSON.stringify({ phase: "initial", startHistoryId: "1", startedAt: "x" })).startedAt, undefined);
 	assert.equal(sync.parseSyncCursor("not json"), null);
 	assert.equal(sync.parseSyncCursor(JSON.stringify({ phase: "initial" })), null);
 });
@@ -214,6 +216,43 @@ test("local actions turn into the Gmail label changes that mirror them", () => {
 	// A local folder without a Gmail label of that name leaves the inbox alone.
 	assert.equal(sync.isEmptyLabelPlan(plan(["INBOX"], { folderName: "Só aqui" })), true);
 	assert.equal(sync.isEmptyLabelPlan(plan(["SENT"], { status: "sent" })), true);
+});
+
+test("a local folder is exclusive: moving or archiving takes the other user labels off", () => {
+	const plan = (labels, local) => sync.planGmailLabelChanges(labels, { read: true, starred: false, folderName: null, ...local }, new Map([["A", "Label_1"], ["B", "Label_2"]]));
+	// From folder A to folder B (the sync files a labelled message as archived in that folder).
+	assert.deepEqual(plan(["Label_1"], { status: "archived", folderName: "B" }), { trash: false, untrash: false, addLabelIds: ["Label_2"], removeLabelIds: ["Label_1"] });
+	assert.deepEqual(plan(["INBOX", "Label_1"], { status: "received", folderName: "B" }), { trash: false, untrash: false, addLabelIds: ["Label_2"], removeLabelIds: ["INBOX", "Label_1"] });
+	// Archived out of every folder.
+	assert.deepEqual(plan(["Label_1", "Label_2"], { status: "archived" }), { trash: false, untrash: false, addLabelIds: [], removeLabelIds: ["Label_1", "Label_2"] });
+	// A local folder Gmail has no label for leaves the labels as they are.
+	assert.deepEqual(plan(["Label_1"], { status: "archived", folderName: "Só aqui" }), { trash: false, untrash: false, addLabelIds: [], removeLabelIds: [] });
+	// Labels the mapping does not know (system labels) are untouched.
+	assert.deepEqual(plan(["Label_2", "IMPORTANT"], { status: "archived", folderName: "B" }).removeLabelIds, []);
+});
+
+test("the sync cursor keeps its step token apart and splits pending work into bounded slices", () => {
+	const stored = sync.serializeSyncCursor({ phase: "incremental", pageToken: "p2" }, { step: "gss_1", claimed: true });
+	assert.deepEqual(JSON.parse(stored), { phase: "incremental", pageToken: "p2", step: "gss_1", claimed: true });
+	assert.deepEqual(sync.parseSyncCursor(stored), { phase: "incremental", pageToken: "p2" });
+	assert.deepEqual(sync.parseSyncStep(stored), { step: "gss_1", claimed: true });
+	assert.deepEqual(sync.parseSyncStep("{}"), {});
+	assert.deepEqual(sync.parseSyncStep("not json"), {});
+	assert.deepEqual(sync.parseSyncCursor(JSON.stringify({ phase: "incremental", work: { added: "x" } })), { phase: "incremental" });
+
+	const ids = (prefix, count) => Array.from({ length: count }, (_, index) => `${prefix}${index}`);
+	const work = { added: ids("a", 15), relabeled: ids("r", 30), deleted: ids("d", 500) };
+	const { slice, rest } = sync.takeSyncWorkSlice(work, 20, 450);
+	assert.deepEqual([slice.added.length, slice.relabeled.length, slice.deleted.length], [15, 5, 450]);
+	assert.deepEqual([rest.added.length, rest.relabeled.length, rest.deleted.length], [0, 25, 50]);
+	assert.equal(sync.hasSyncWork(rest), true);
+	assert.equal(sync.hasSyncWork({ added: [], relabeled: [], deleted: [] }), false);
+
+	// Failed ids go to the back with their attempt counted; at the limit they are given up.
+	const first = sync.settleSyncWork({ added: ["a2"], relabeled: [], deleted: [] }, { added: ["a1"], relabeled: ["r1"] }, 3);
+	assert.deepEqual(first, { work: { added: ["a2", "a1"], relabeled: ["r1"], deleted: [], attempts: { a1: 1, r1: 1 } }, abandoned: [] });
+	const second = sync.settleSyncWork({ added: [], relabeled: [], deleted: [], attempts: { a1: 2, r1: 1 } }, { added: ["a1"], relabeled: [] }, 3);
+	assert.deepEqual(second, { work: null, abandoned: ["a1"] });
 });
 
 test("a mailbox linked to Google sends through Gmail, any other through its domain's provider", () => {
