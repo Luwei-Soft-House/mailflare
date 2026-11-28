@@ -24,12 +24,18 @@ async function callGoogleCalendar(method: "GET" | "POST" | "DELETE", fallbackErr
 }
 
 /** The signed-in user's two-way sync with their Google Workspace calendar. */
-export function GoogleCalendarDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function GoogleCalendarDialog({ open, onOpenChange, onSynced }: { open: boolean; onOpenChange: (open: boolean) => void; onSynced: () => void }) {
 	const { t, locale } = useLanguage();
 	const qc = useQueryClient();
 	const query = useQuery({
 		queryKey,
-		queryFn: () => callGoogleCalendar("GET", t("calendar.google.failed")),
+		queryFn: async () => {
+			const previous = qc.getQueryData<State>(queryKey);
+			const next = await callGoogleCalendar("GET", t("calendar.google.failed"));
+			// A sync just finished: the calendar behind the dialog shows what it brought.
+			if (previous?.link?.status === "syncing" && next.link?.status !== "syncing") onSynced();
+			return next;
+		},
 		enabled: open,
 		// While a sync runs, follow it.
 		refetchInterval: (current) => (current.state.data?.link?.status === "syncing" ? 5000 : false),

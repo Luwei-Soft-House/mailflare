@@ -393,6 +393,7 @@
         "ALTER TABLE \"calendar_events\" ADD COLUMN \"google_recurring_event_id\" text;",
         "ALTER TABLE \"calendar_events\" ADD COLUMN \"google_original_start_at\" bigint;",
         "ALTER TABLE \"calendar_events\" ADD COLUMN \"google_updated_at\" bigint;",
+        "ALTER TABLE \"calendar_events\" ADD COLUMN \"google_synced_at\" bigint;",
         "CREATE UNIQUE INDEX \"google_calendar_links_user_idx\" ON \"google_calendar_links\" USING btree (\"user_id\");",
         "CREATE UNIQUE INDEX \"google_calendar_links_google_email_idx\" ON \"google_calendar_links\" USING btree (\"google_email\");",
         "CREATE INDEX \"google_calendar_links_status_idx\" ON \"google_calendar_links\" USING btree (\"status\",\"updated_at\");",

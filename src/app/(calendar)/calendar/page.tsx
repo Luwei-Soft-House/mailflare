@@ -133,6 +133,13 @@ export default function CalendarPage() {
     return () => window.clearInterval(interval);
   }, []);
 
+  // Events also change elsewhere (Google Calendar sync, other devices): reload when the tab comes back.
+  useEffect(() => {
+    const reload = () => { if (document.visibilityState === "visible") setEventsVersion((version) => version + 1); };
+    document.addEventListener("visibilitychange", reload);
+    return () => document.removeEventListener("visibilitychange", reload);
+  }, []);
+
   useEffect(() => {
     if (!monthPickerOpen) return;
     const closeOnOutsidePointer = (event: PointerEvent) => {
@@ -572,7 +579,7 @@ export default function CalendarPage() {
       </section>
 
       <CalendarSubscribeDialog open={subscribeOpen} onOpenChange={setSubscribeOpen} />
-      <GoogleCalendarDialog open={googleOpen} onOpenChange={setGoogleOpen} />
+      <GoogleCalendarDialog open={googleOpen} onOpenChange={setGoogleOpen} onSynced={() => setEventsVersion((version) => version + 1)} />
       <InviteResponseDialog event={pendingInvite} onClose={() => setPendingInvite(null)} onAnswered={() => setEventsVersion((version) => version + 1)} />
 
       {adding && createPortal(

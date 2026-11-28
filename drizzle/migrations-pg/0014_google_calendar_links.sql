@@ -17,6 +17,7 @@ ALTER TABLE "calendar_events" ADD COLUMN "google_event_id" text;--> statement-br
 ALTER TABLE "calendar_events" ADD COLUMN "google_recurring_event_id" text;--> statement-breakpoint
 ALTER TABLE "calendar_events" ADD COLUMN "google_original_start_at" bigint;--> statement-breakpoint
 ALTER TABLE "calendar_events" ADD COLUMN "google_updated_at" bigint;--> statement-breakpoint
+ALTER TABLE "calendar_events" ADD COLUMN "google_synced_at" bigint;--> statement-breakpoint
 CREATE UNIQUE INDEX "google_calendar_links_user_idx" ON "google_calendar_links" USING btree ("user_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "google_calendar_links_google_email_idx" ON "google_calendar_links" USING btree ("google_email");--> statement-breakpoint
 CREATE INDEX "google_calendar_links_status_idx" ON "google_calendar_links" USING btree ("status","updated_at");--> statement-breakpoint

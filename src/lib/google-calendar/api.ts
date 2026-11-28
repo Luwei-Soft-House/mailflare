@@ -81,8 +81,9 @@ export class GoogleCalendarClient {
 	}
 
 	/** Occurrences of a series in a window, for rules the local model cannot express. */
-	listInstances(id: string, input: { timeMin: Date; timeMax: Date; maxResults: number }): Promise<GoogleEventsPage> {
+	listInstances(id: string, input: { timeMin: Date; timeMax: Date; maxResults: number; pageToken?: string }): Promise<GoogleEventsPage> {
 		const params = new URLSearchParams({ timeMin: input.timeMin.toISOString(), timeMax: input.timeMax.toISOString(), maxResults: String(input.maxResults), showDeleted: "false" });
+		if (input.pageToken) params.set("pageToken", input.pageToken);
 		return this.request(`${API}/${encodeURIComponent(id)}/instances?${params}`);
 	}
 

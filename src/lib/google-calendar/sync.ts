@@ -8,7 +8,7 @@
  * Concurrent edits: whichever side changed last wins, by Google's `updated` time against the
  * row's `updated_at`; a row changed here after Google's version is left for its push.
  */
-import { and, eq, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { calendarEvents, gmailLinks, googleCalendarLinks, mailboxes, users } from "@/db/schema";
 import { inviteEventId } from "@/lib/calendar/invite-store";
@@ -32,6 +32,10 @@ const INITIAL_PAST_DAYS = 90;
 const INSTANCE_PAST_DAYS = 90;
 const INSTANCE_FUTURE_DAYS = 365;
 const MAX_INSTANCES = 250;
+const MAX_INSTANCE_PAGES = 5;
+/** A page that keeps failing is passed over after this many attempts, its errors recorded. */
+const MAX_PAGE_ATTEMPTS = 5;
+const RETRY_DELAY_SECONDS = 60;
 const STALE_SYNC_MS = 15 * 60 * 1000;
 const PUSH_BATCH = 20;
 const MAX_ERROR_LENGTH = 500;
@@ -60,6 +64,8 @@ export function parseCalendarCursor(value: string | null | undefined): CursorSta
 		const parsed = JSON.parse(value ?? "") as Partial<GoogleCalendarCursor> & { step?: unknown; claimed?: unknown };
 		const cursor: GoogleCalendarCursor = { phase: parsed.phase === "incremental" ? "incremental" : "initial" };
 		if (typeof parsed.pageToken === "string" && parsed.pageToken) cursor.pageToken = parsed.pageToken;
+		if (typeof parsed.startedAt === "number" && Number.isFinite(parsed.startedAt)) cursor.startedAt = parsed.startedAt;
+		if (typeof parsed.attempts === "number" && parsed.attempts > 0) cursor.attempts = parsed.attempts;
 		return { cursor, step: typeof parsed.step === "string" ? parsed.step : undefined, claimed: parsed.claimed === true };
 	} catch {
 		return { cursor: { phase: "initial" } };
@@ -115,25 +121,36 @@ export async function ensureGoogleCalendarLinks(env: CloudflareEnv, onlyUserId?:
 		.where(onlyUserId ? and(eq(mailboxes.type, "personal"), eq(mailboxes.userId, onlyUserId)) : eq(mailboxes.type, "personal"))
 		.orderBy(gmailLinks.createdAt);
 	if (!candidates.length) return [];
-	const existing = await db.select({ userId: googleCalendarLinks.userId, googleEmail: googleCalendarLinks.googleEmail }).from(googleCalendarLinks);
-	const takenUsers = new Set(existing.map((row) => row.userId));
-	const takenEmails = new Set(existing.map((row) => row.googleEmail.toLowerCase()));
+	// Each person's calendar follows the first of their personal mailboxes linked to Google.
+	const preferred = new Map<string, string>();
+	for (const candidate of candidates) if (!preferred.has(candidate.userId)) preferred.set(candidate.userId, candidate.googleEmail.toLowerCase());
+	const existing = await db.select({ id: googleCalendarLinks.id, userId: googleCalendarLinks.userId, googleEmail: googleCalendarLinks.googleEmail, status: googleCalendarLinks.status }).from(googleCalendarLinks);
+	const byUser = new Map(existing.map((row) => [row.userId, row]));
+	const takenEmails = new Map(existing.map((row) => [row.googleEmail.toLowerCase(), row.userId]));
 	const created: string[] = [];
-	for (const candidate of candidates) {
-		const email = candidate.googleEmail.toLowerCase();
-		if (takenUsers.has(candidate.userId) || takenEmails.has(email)) continue;
-		takenUsers.add(candidate.userId);
-		takenEmails.add(email);
+	for (const [userId, email] of preferred) {
+		const current = byUser.get(userId);
+		if (current && current.googleEmail.toLowerCase() === email) continue;
+		const owner = takenEmails.get(email);
+		if (owner && owner !== userId) continue;
 		const id = newId("gcl");
 		const step = newStep();
 		const now = new Date();
+		// The mailbox was relinked to another Google account: the calendar moves with it. A new link
+		// id leaves the old account's events here, no longer mirrored, instead of pushing them across.
+		const disabled = current?.status === "disabled";
+		if (current) {
+			await db.delete(googleCalendarLinks).where(eq(googleCalendarLinks.id, current.id));
+			takenEmails.delete(current.googleEmail.toLowerCase());
+		}
 		const inserted = await db
 			.insert(googleCalendarLinks)
-			.values({ id, userId: candidate.userId, googleEmail: email, status: "syncing", syncCursor: serializeCalendarCursor({ phase: "initial" }, { step }), createdAt: now, updatedAt: now })
+			.values({ id, userId, googleEmail: email, status: disabled ? "disabled" : "syncing", syncCursor: serializeCalendarCursor({ phase: "initial" }, disabled ? {} : { step }), createdAt: now, updatedAt: now })
 			.onConflictDoNothing()
 			.returning({ id: googleCalendarLinks.id });
 		if (!inserted.length) continue;
-		await enqueueGoogleCalendarSync(env, id, step);
+		takenEmails.set(email, userId);
+		if (!disabled) await enqueueGoogleCalendarSync(env, id, step);
 		created.push(id);
 	}
 	return created;
@@ -183,8 +200,8 @@ export async function processGoogleCalendarQueueMessage(env: CloudflareEnv, mess
 	else await pushGoogleCalendarEvents(env, message);
 }
 
-type SyncContext = { db: Db; client: GoogleCalendarClient; link: LinkRow; now: Date };
-type ChunkResult = { cursor: GoogleCalendarCursor; syncToken: string | null; done: boolean; errors: string[]; pushLocal?: boolean };
+type SyncContext = { env: CloudflareEnv; db: Db; client: GoogleCalendarClient; link: LinkRow; now: Date };
+type ChunkResult = { cursor: GoogleCalendarCursor; syncToken: string | null; done: boolean; errors: string[]; pushLocal?: boolean; retryLater?: boolean };
 
 export async function runGoogleCalendarSyncChunk(env: CloudflareEnv, linkId: string, step?: string): Promise<void> {
 	const db = getDb(env);
@@ -203,7 +220,7 @@ export async function runGoogleCalendarSyncChunk(env: CloudflareEnv, linkId: str
 
 	let result: ChunkResult;
 	try {
-		const context: SyncContext = { db, client: GoogleCalendarClient.fromEnv(env, link.googleEmail), link, now: new Date() };
+		const context: SyncContext = { env, db, client: GoogleCalendarClient.fromEnv(env, link.googleEmail), link, now: new Date() };
 		result = await runPage(context, state.cursor);
 	} catch (error) {
 		await db
@@ -227,7 +244,7 @@ export async function runGoogleCalendarSyncChunk(env: CloudflareEnv, linkId: str
 		.where(ours)
 		.returning({ id: googleCalendarLinks.id });
 	if (!recorded.length) return;
-	if (nextStep) await enqueueGoogleCalendarSync(env, link.id, nextStep);
+	if (nextStep) await enqueueGoogleCalendarSync(env, link.id, nextStep, result.retryLater ? RETRY_DELAY_SECONDS : 0);
 	// After the first full listing, the events that only existed here go to Google.
 	if (result.pushLocal) await pushLocalOnlyEvents(env, link);
 }
@@ -235,28 +252,79 @@ export async function runGoogleCalendarSyncChunk(env: CloudflareEnv, linkId: str
 async function runPage(context: SyncContext, cursor: GoogleCalendarCursor): Promise<ChunkResult> {
 	const { client, link, db } = context;
 	if (cursor.phase === "incremental" && !link.syncToken) return { cursor: { phase: "initial" }, syncToken: null, done: false, errors: [] };
+	// A full listing keeps one window across its pages.
+	const startedAt = cursor.phase === "initial" ? cursor.startedAt ?? context.now.getTime() : undefined;
+	const timeMin = startedAt !== undefined ? new Date(startedAt - INITIAL_PAST_DAYS * DAY_MS) : null;
 	let page;
 	try {
-		page = cursor.phase === "initial"
-			? await client.listEvents({ timeMin: new Date(context.now.getTime() - INITIAL_PAST_DAYS * DAY_MS), pageToken: cursor.pageToken, maxResults: PAGE_SIZE })
+		page = timeMin
+			? await client.listEvents({ timeMin, pageToken: cursor.pageToken, maxResults: PAGE_SIZE })
 			: await client.listEvents({ syncToken: link.syncToken!, pageToken: cursor.pageToken, maxResults: PAGE_SIZE });
 	} catch (error) {
-		// Google dropped the token: list everything again; rows are matched by Google id, so nothing duplicates.
+		// Google dropped the token: list everything again; rows are matched by Google id, so nothing duplicates,
+		// and rows the listing no longer sees are removed when it ends.
 		if (isSyncTokenExpired(error)) return { cursor: { phase: "initial" }, syncToken: null, done: false, errors: [] };
 		throw error;
 	}
 	const [owner] = await db.select({ timeZone: users.timeZone }).from(users).where(eq(users.id, link.userId)).limit(1);
 	const zone = normalizeTimeZone(page.timeZone || owner?.timeZone);
 	const errors: string[] = [];
+	let transient = false;
 	for (const event of page.items ?? []) {
 		try {
 			await applyGoogleEvent(context, event, zone);
 		} catch (error) {
 			errors.push(`${event.id}: ${errorText(error)}`);
+			if (!isPermanentCalendarError(error)) transient = true;
 		}
 	}
-	if (page.nextPageToken) return { cursor: { phase: cursor.phase, pageToken: page.nextPageToken }, syncToken: link.syncToken, done: false, errors };
+	const attempts = (cursor.attempts ?? 0) + 1;
+	// The page is applied again (idempotently) before the cursor moves, so a change is not lost to a passing failure.
+	if (transient && attempts < MAX_PAGE_ATTEMPTS) {
+		return { cursor: { ...cursor, ...(startedAt !== undefined ? { startedAt } : {}), attempts }, syncToken: link.syncToken, done: false, errors, retryLater: true };
+	}
+	if (page.nextPageToken) {
+		return { cursor: { phase: cursor.phase, pageToken: page.nextPageToken, ...(startedAt !== undefined ? { startedAt } : {}) }, syncToken: link.syncToken, done: false, errors };
+	}
+	if (timeMin && startedAt !== undefined) await removeUnseenRows(context, new Date(startedAt), timeMin);
 	return { cursor: { phase: "incremental" }, syncToken: page.nextSyncToken ?? link.syncToken, done: true, errors, pushLocal: cursor.phase === "initial" };
+}
+
+/**
+ * After a full listing: rows of this link it did not see are gone from Google (deleted while the
+ * sync token was unusable, or while the link was off). Rows outside the listing's window, and rows
+ * changed here since, are kept.
+ */
+async function removeUnseenRows(context: SyncContext, startedAt: Date, timeMin: Date): Promise<void> {
+	const candidates = await context.db
+		.select()
+		.from(calendarEvents)
+		.where(and(
+			ownRows(context),
+			isNotNull(calendarEvents.googleEventId),
+			or(isNull(calendarEvents.googleSyncedAt), lt(calendarEvents.googleSyncedAt, startedAt)),
+			or(
+				gte(calendarEvents.endsAt, timeMin),
+				and(ne(calendarEvents.repeat, "none"), or(isNull(calendarEvents.repeatUntil), gte(calendarEvents.repeatUntil, timeMin))),
+			),
+		));
+	const gone = candidates.filter((row) => !isUnpushed(row)).map((row) => row.id);
+	if (gone.length) await context.db.delete(calendarEvents).where(inArray(calendarEvents.id, gone));
+}
+
+/** Changed here since the version Google last confirmed: a push is pending for it. */
+function isUnpushed(row: EventRow): boolean {
+	return !row.googleUpdatedAt || row.updatedAt.getTime() !== row.googleUpdatedAt.getTime();
+}
+
+/** Rows store whole seconds; Google's times carry milliseconds. Compare on the same footing. */
+function toSeconds(value: Date): number {
+	return Math.floor(value.getTime() / 1000) * 1000;
+}
+
+/** A local edit not yet pushed that is at least as recent as Google's version wins over it. */
+function localWins(row: EventRow, googleUpdated: Date): boolean {
+	return isUnpushed(row) && row.updatedAt.getTime() >= toSeconds(googleUpdated);
 }
 
 function ownRows(context: SyncContext) {
@@ -324,6 +392,7 @@ async function upsertRow(context: SyncContext, existing: EventRow | null, event:
 		googleRecurringEventId: extra.googleRecurringEventId ?? null,
 		googleOriginalStartAt: extra.googleOriginalStartAt ?? null,
 		googleUpdatedAt: updated,
+		googleSyncedAt: context.now,
 		updatedAt: updated,
 	};
 	if (existing) {
@@ -339,19 +408,31 @@ export async function applyGoogleEvent(context: SyncContext, event: GoogleCalend
 	// Working-location entries are not appointments.
 	if (event.eventType === "workingLocation") return;
 	const { db } = context;
+	const updated = event.updated ? new Date(event.updated) : context.now;
 	if (event.status === "cancelled") {
-		await db.delete(calendarEvents).where(and(ownRows(context), or(eq(calendarEvents.googleEventId, event.id), eq(calendarEvents.googleRecurringEventId, event.id))));
+		const [row] = await db.select().from(calendarEvents).where(and(ownRows(context), eq(calendarEvents.googleEventId, event.id))).limit(1);
+		if (row && !event.recurringEventId && localWins(row, updated)) {
+			// Edited here after Google deleted it: the newer local copy goes back to Google as a new event.
+			await db.update(calendarEvents).set(withoutGoogleIds).where(eq(calendarEvents.id, row.id));
+			await queueGoogleCalendarPush(context.env, context.link.userId, { eventIds: [row.id] });
+		} else if (row) {
+			await db.delete(calendarEvents).where(eq(calendarEvents.id, row.id));
+		}
+		// A whole series is gone: so are its occurrences kept as rows.
+		if (!event.recurringEventId) await db.delete(calendarEvents).where(and(ownRows(context), eq(calendarEvents.googleRecurringEventId, event.id)));
 		const original = event.recurringEventId ? parseGoogleTime(event.originalStartTime, calendarZone) : null;
 		if (event.recurringEventId && original) await excludeOnSeries(context, event.recurringEventId, original.at);
 		return;
 	}
 	const existing = await findLocalRow(context, event);
-	const updated = event.updated ? new Date(event.updated) : context.now;
 	// Changed here after Google's version: the queued push carries the newer copy.
-	if (existing?.googleLinkId === context.link.id && existing.updatedAt.getTime() > updated.getTime()) return;
+	if (existing?.googleLinkId === context.link.id && localWins(existing, updated)) {
+		await db.update(calendarEvents).set({ googleSyncedAt: context.now }).where(eq(calendarEvents.id, existing.id));
+		return;
+	}
 	// Invitations are answered from their email; only remember which Google event they are.
 	if (existing?.responseStatus) {
-		await db.update(calendarEvents).set({ googleLinkId: context.link.id, googleEventId: event.id, googleUpdatedAt: updated }).where(eq(calendarEvents.id, existing.id));
+		await db.update(calendarEvents).set({ googleLinkId: context.link.id, googleEventId: event.id, googleUpdatedAt: updated, googleSyncedAt: context.now }).where(eq(calendarEvents.id, existing.id));
 		return;
 	}
 	const fields = googleEventToLocal(event, calendarZone, existing?.reminderMinutes ?? null);
@@ -382,6 +463,8 @@ export async function applyGoogleEvent(context: SyncContext, event: GoogleCalend
 		await expandSeries(context, existing, event, calendarZone);
 		return;
 	}
+	// No longer a series: occurrences kept as rows for its earlier rule go.
+	await db.delete(calendarEvents).where(and(ownRows(context), eq(calendarEvents.googleRecurringEventId, event.id)));
 	await upsertRow(context, existing, event, fields);
 }
 
@@ -389,13 +472,25 @@ export async function applyGoogleEvent(context: SyncContext, event: GoogleCalend
 async function expandSeries(context: SyncContext, existing: EventRow | null, event: GoogleCalendarEvent, calendarZone: string): Promise<void> {
 	const { db, client } = context;
 	if (existing) await db.delete(calendarEvents).where(eq(calendarEvents.id, existing.id));
-	const page = await client.listInstances(event.id, {
-		timeMin: new Date(context.now.getTime() - INSTANCE_PAST_DAYS * DAY_MS),
-		timeMax: new Date(context.now.getTime() + INSTANCE_FUTURE_DAYS * DAY_MS),
-		maxResults: MAX_INSTANCES,
-	});
+	const instances: GoogleCalendarEvent[] = [];
+	let pageToken: string | undefined;
+	let complete = false;
+	for (let pages = 0; pages < MAX_INSTANCE_PAGES; pages += 1) {
+		const page = await client.listInstances(event.id, {
+			timeMin: new Date(context.now.getTime() - INSTANCE_PAST_DAYS * DAY_MS),
+			timeMax: new Date(context.now.getTime() + INSTANCE_FUTURE_DAYS * DAY_MS),
+			maxResults: MAX_INSTANCES,
+			pageToken,
+		});
+		instances.push(...(page.items ?? []));
+		pageToken = page.nextPageToken;
+		if (!pageToken) {
+			complete = true;
+			break;
+		}
+	}
 	const keep = new Set<string>();
-	for (const instance of page.items ?? []) {
+	for (const instance of instances) {
 		if (instance.status === "cancelled") continue;
 		const fields = googleEventToLocal(instance, calendarZone);
 		if (!fields) continue;
@@ -408,6 +503,8 @@ async function expandSeries(context: SyncContext, existing: EventRow | null, eve
 		.select({ id: calendarEvents.id, googleEventId: calendarEvents.googleEventId })
 		.from(calendarEvents)
 		.where(and(ownRows(context), eq(calendarEvents.googleRecurringEventId, event.id)));
+	// Only a complete window says an occurrence is gone; past the page cap, the rest is left as it is.
+	if (!complete) return;
 	const gone = stale.filter((row) => !keep.has(row.googleEventId ?? "")).map((row) => row.id);
 	if (gone.length) await db.delete(calendarEvents).where(inArray(calendarEvents.id, gone));
 }
@@ -464,7 +561,7 @@ export async function pushGoogleCalendarEvents(env: CloudflareEnv, message: Extr
 	const [link] = await db.select().from(googleCalendarLinks).where(eq(googleCalendarLinks.id, message.linkId)).limit(1);
 	if (!link || link.status === "disabled") return;
 	const client = GoogleCalendarClient.fromEnv(env, link.googleEmail);
-	const context: SyncContext = { db, client, link, now: new Date() };
+	const context: SyncContext = { env, db, client, link, now: new Date() };
 
 	for (const googleEventId of message.deleted) {
 		try {
@@ -510,7 +607,7 @@ async function pushRow(context: SyncContext, row: EventRow): Promise<void> {
 	let saved: GoogleCalendarEvent;
 	if (current && current.status !== "cancelled") {
 		// Google changed after this row did: the sync brings that version instead.
-		if (current.updated && new Date(current.updated).getTime() > row.updatedAt.getTime()) return;
+		if (current.updated && toSeconds(new Date(current.updated)) > row.updatedAt.getTime()) return;
 		const keepStarts = row.repeat !== "none" ? await exceptionStarts(context, linked!) : new Set<number>();
 		saved = await client.patchEvent(linked!, localEventToGoogle(row, { current, instance, keepStarts }));
 	} else {
@@ -519,7 +616,7 @@ async function pushRow(context: SyncContext, row: EventRow): Promise<void> {
 		saved = await client.insertEvent(localEventToGoogle(row));
 	}
 	const updated = saved.updated ? new Date(saved.updated) : context.now;
-	const ids = { googleLinkId: link.id, googleEventId: saved.id, googleUpdatedAt: updated };
+	const ids = { googleLinkId: link.id, googleEventId: saved.id, googleUpdatedAt: updated, googleSyncedAt: context.now };
 	// Settle the row on Google's version unless it changed again meanwhile; then only record the ids.
 	const settled = await db
 		.update(calendarEvents)

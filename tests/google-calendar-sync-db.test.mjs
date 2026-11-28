@@ -51,6 +51,8 @@ function fakeCalendar() {
 		/** Scopes the token endpoint refuses, as the Admin Console does for an unauthorised scope. */
 		refusedScopes: new Set(),
 		created: 0,
+		/** Instance listings that answer 503 before working again. */
+		instanceFailures: 0,
 	};
 	const put = (event) => {
 		version += 1;
@@ -88,7 +90,16 @@ function fakeCalendar() {
 		}
 		const match = path.match(/^\/calendar\/v3\/calendars\/primary\/events\/([^/]+)(\/instances)?$/);
 		const id = match && decodeURIComponent(match[1]);
-		if (match?.[2]) return Response.json({ items: state.instances.get(id) ?? [] });
+		if (match?.[2]) {
+			if (state.instanceFailures > 0) {
+				state.instanceFailures -= 1;
+				return Response.json({ error: { code: 503, message: "Backend Error" } }, { status: 503 });
+			}
+			const all = state.instances.get(id) ?? [];
+			const offset = Number(url.searchParams.get("pageToken") ?? 0);
+			const size = Number(url.searchParams.get("maxResults"));
+			return Response.json({ items: all.slice(offset, offset + size), ...(offset + size < all.length ? { nextPageToken: String(offset + size) } : {}) });
+		}
 		const event = id && state.events.get(id);
 		if (!event || event.status === "cancelled") return Response.json({ error: { code: 404, message: "Not Found" } }, { status: 404 });
 		if (method === "GET") return Response.json(visible(event));
@@ -302,4 +313,109 @@ test("a scope the Admin Console has not authorised marks the link with an action
 	await sync.startGoogleCalendarSync(env, "u1");
 	await drain();
 	assert.equal(link().status, "active");
+});
+
+async function syncNow(env, link) {
+	const step = await sync.claimGoogleCalendarSync(env, link().id);
+	assert.ok(step, "the link can be claimed");
+	await env.OUTBOUND_QUEUE.send({ kind: "gcal.sync", linkId: link().id, step });
+}
+
+test("a full relisting removes rows Google deleted while the sync token was unusable", async (t) => {
+	const { env, google, drain, link, byGoogle } = await setup(t);
+	await sync.ensureGoogleCalendarLinks(env);
+	await drain();
+	assert.ok(byGoogle("single"));
+	// Deleted in Google, and the change is never seen incrementally because the token expired.
+	google.put({ id: "single", status: "cancelled" });
+	google.state.expired = true;
+	await syncNow(env, link);
+	google.state.expired = false;
+	await drain();
+	assert.equal(byGoogle("single"), undefined);
+	assert.ok(byGoogle("weekly"), "events still in Google stay");
+	assert.ok(byGoogle("weekly_20261127T120000Z"), "edited occurrences listed again stay");
+	assert.equal(link().status, "active");
+});
+
+test("a page whose items fail for a passing reason is applied again before the cursor moves", async (t) => {
+	const { env, google, drain, link, byGoogle, events } = await setup(t);
+	google.state.instanceFailures = 1;
+	await sync.ensureGoogleCalendarLinks(env);
+	// The first attempt fails on the biweekly expansion and is retried with a delay.
+	const first = env.OUTBOUND_QUEUE;
+	const delays = [];
+	env.OUTBOUND_QUEUE = { send: async (message, options) => { delays.push(options?.delaySeconds ?? 0); await first.send(message); } };
+	await drain();
+	assert.ok(delays.includes(60), "the retry waits");
+	assert.deepEqual(events().filter((row) => row.google_recurring_event_id === "biweekly").map((row) => row.google_event_id), ["biweekly_0", "biweekly_14", "biweekly_28"]);
+	assert.ok(byGoogle("single"));
+	assert.equal(link().status, "active");
+});
+
+test("a deletion in Google loses to a newer edit made here, which goes back as a new event", async (t) => {
+	const { env, google, drain, link, events, run } = await setup(t);
+	await sync.ensureGoogleCalendarLinks(env);
+	await drain();
+	run("UPDATE calendar_events SET title = 'Ainda vale', updated_at = ? WHERE google_event_id = 'single'", Math.floor(Date.parse("2030-01-01T00:00:00Z") / 1000));
+	google.put({ id: "single", status: "cancelled", updated: "2026-11-28T18:00:00.000Z" });
+	await syncNow(env, link);
+	await drain();
+	const kept = events().find((row) => row.title === "Ainda vale");
+	assert.ok(kept, "the newer local copy is kept");
+	assert.notEqual(kept.google_event_id, "single");
+	assert.equal(google.state.events.get(kept.google_event_id).summary, "Ainda vale", "and recreated in Google");
+});
+
+test("a series that becomes a single event drops the occurrences kept for it", async (t) => {
+	const { env, google, drain, link, events, byGoogle } = await setup(t);
+	await sync.ensureGoogleCalendarLinks(env);
+	await drain();
+	assert.equal(events().filter((row) => row.google_recurring_event_id === "biweekly").length, 3);
+	google.put({ ...google.state.events.get("biweekly"), recurrence: undefined, updated: undefined });
+	google.put({ ...google.state.events.get("weekly"), recurrence: undefined, updated: undefined });
+	await syncNow(env, link);
+	await drain();
+	assert.equal(events().filter((row) => row.google_recurring_event_id === "biweekly").length, 0);
+	assert.equal(byGoogle("biweekly").repeat, "none");
+	assert.equal(byGoogle("weekly_20261127T120000Z"), undefined, "the moved occurrence of the former series goes too");
+	assert.equal(byGoogle("weekly").repeat, "none");
+});
+
+test("occurrences of a long unsupported series are read across instance pages", async (t) => {
+	const { env, google, drain, events } = await setup(t);
+	google.state.instances.set("biweekly", Array.from({ length: 260 }, (_, index) => {
+		const at = new Date(Date.parse("2026-11-24T18:00:00Z") + index * 86_400_000);
+		return { id: `biweekly_${index}`, recurringEventId: "biweekly", status: "confirmed", summary: "Quinzenal", start: { dateTime: at.toISOString(), timeZone: SP }, end: { dateTime: new Date(at.getTime() + 3_600_000).toISOString(), timeZone: SP }, updated: "2026-11-28T12:00:00.000Z" };
+	}));
+	await sync.ensureGoogleCalendarLinks(env);
+	await drain();
+	assert.equal(events().filter((row) => row.google_recurring_event_id === "biweekly").length, 260);
+});
+
+test("an edit here in the same second as Google's version still wins: rows track unpushed edits explicitly", async (t) => {
+	const { env, google, drain, byGoogle, run } = await setup(t);
+	await sync.ensureGoogleCalendarLinks(env);
+	await drain();
+	const row = byGoogle("single");
+	// Google changed at …:00.400 and the row was edited here at …:00.900, stored as …:00.
+	google.put({ ...google.state.events.get("single"), summary: "Google", updated: "2026-11-28T17:00:00.400Z" });
+	run("UPDATE calendar_events SET title = 'Daqui', updated_at = ? WHERE id = ?", Date.parse("2026-11-28T17:00:00Z") / 1000, row.id);
+	await sync.queueGoogleCalendarPush(env, "u1", { eventIds: [row.id] });
+	await drain();
+	assert.equal(google.state.events.get("single").summary, "Daqui");
+});
+
+test("relinking the mailbox to another Google account moves the calendar to it", async (t) => {
+	const { env, drain, link, run, database } = await setup(t);
+	await sync.ensureGoogleCalendarLinks(env);
+	await drain();
+	const before = link();
+	run("UPDATE gmail_links SET google_email = 'ana.nova@luwei.com.br'");
+	assert.equal((await sync.ensureGoogleCalendarLinks(env)).length, 1);
+	await drain();
+	assert.equal(link().google_email, "ana.nova@luwei.com.br");
+	assert.notEqual(link().id, before.id);
+	const stale = database.db.prepare("SELECT COUNT(*) AS n FROM calendar_events WHERE google_link_id = ?").get(before.id).n;
+	assert.ok(stale > 0, "events of the former account stay here, no longer mirrored");
 });

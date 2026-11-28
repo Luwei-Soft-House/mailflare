@@ -741,8 +741,13 @@ export const calendarEvents = sqliteTable(
 		googleRecurringEventId: text("google_recurring_event_id"),
 		/** Original start of a Google occurrence edited apart from its series; the series' row excludes that start. */
 		googleOriginalStartAt: timestamp("google_original_start_at"),
-		/** Google's `updated` time of the version last applied or pushed, to settle concurrent edits. */
+		/**
+		 * Google's `updated` time of the version last applied or pushed. Equal to `updated_at` while the
+		 * row matches Google; a local edit moves `updated_at` alone, which marks the row as not yet pushed.
+		 */
 		googleUpdatedAt: timestamp("google_updated_at"),
+		/** When a listing last confirmed the event still exists in Google; a full listing removes rows it did not see. */
+		googleSyncedAt: timestamp("google_synced_at"),
 		createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
 		updatedAt: timestamp("updated_at").notNull().$defaultFn(() => new Date()),
 	},

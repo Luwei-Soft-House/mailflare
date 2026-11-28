@@ -64,7 +64,14 @@ export type LocalEventFields = {
 export type GoogleCalendarLinkStatus = "syncing" | "active" | "error" | "disabled";
 
 /** Where a link's sync resumes. Steps and claims ride along in the same JSON, as in the Gmail sync. */
-export type GoogleCalendarCursor = { phase: "initial" | "incremental"; pageToken?: string };
+export type GoogleCalendarCursor = {
+	phase: "initial" | "incremental";
+	pageToken?: string;
+	/** Epoch ms when a full listing started: its window, and the cut-off for rows it no longer saw. */
+	startedAt?: number;
+	/** Failed attempts at the current page; it is retried before the cursor moves past it. */
+	attempts?: number;
+};
 
 export type GoogleCalendarQueueMessage =
 	/** Runs one page of a link's sync and queues the next while there is more. */

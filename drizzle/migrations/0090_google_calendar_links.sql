@@ -28,6 +28,8 @@ ALTER TABLE `calendar_events` ADD `google_original_start_at` integer;
 --> statement-breakpoint
 ALTER TABLE `calendar_events` ADD `google_updated_at` integer;
 --> statement-breakpoint
+ALTER TABLE `calendar_events` ADD `google_synced_at` integer;
+--> statement-breakpoint
 CREATE INDEX `calendar_events_google_idx` ON `calendar_events` (`google_link_id`,`google_event_id`);
 --> statement-breakpoint
 CREATE INDEX `calendar_events_google_series_idx` ON `calendar_events` (`google_link_id`,`google_recurring_event_id`);
