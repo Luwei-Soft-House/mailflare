@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Gera a assinatura padrão da Luwei Software House (HTML de e-mail: tabelas e estilos inline).
 // Uso: node scripts/assinatura-luwei.mjs --nome "Fulano" --email fulano@luweidev.com.br [--cargo "Cargo"] [--telefone "+55 83 9...."]
+import { parseArgs } from "node:util";
+
 const BASE = "https://mail.luwei.com.br/brand";
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const font = "font-family:'Segoe UI',Helvetica,Arial,sans-serif;";
@@ -40,9 +42,8 @@ export function assinaturaLuwei({ nome, email, cargo, telefone }) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-	const args = Object.fromEntries(process.argv.slice(2).join(" ").split(/\s*--/).filter(Boolean).map((part) => {
-		const [key, ...rest] = part.trim().split(" ");
-		return [key, rest.join(" ").replace(/^"|"$/g, "")];
-	}));
-	process.stdout.write(assinaturaLuwei(args));
+	const { values } = parseArgs({
+		options: { nome: { type: "string" }, email: { type: "string" }, cargo: { type: "string" }, telefone: { type: "string" } },
+	});
+	process.stdout.write(assinaturaLuwei(values));
 }
