@@ -16,6 +16,8 @@ export type GmailSyncCursor =
 	| {
 		phase: "initial";
 		startHistoryId: string;
+		/** Epoch seconds when the profile's history id was read; the listing stops there. */
+		startedAt?: number;
 		/** Next page of the listing to read. */
 		pageToken?: string;
 		imported?: number;

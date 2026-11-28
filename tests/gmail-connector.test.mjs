@@ -194,8 +194,10 @@ test("an expired history id is recognised and restarts from recent mail", async 
 	const error = await client.listHistory({ startHistoryId: "1", maxResults: 10 }).catch((caught) => caught);
 	assert.equal(api.isHistoryExpiredError(error), true);
 	assert.equal(api.isPermanentGmailError(error), true);
-	assert.deepEqual(sync.restartCursor("999"), { phase: "initial", startHistoryId: "999" });
+	assert.deepEqual(sync.restartCursor("999", 1_700_000_000_500), { phase: "initial", startHistoryId: "999", startedAt: 1_700_000_000 });
 	assert.equal(sync.initialSyncQuery(), "newer_than:30d");
+	assert.equal(sync.initialSyncQuery(1_700_000_000), "newer_than:30d before:1700000000");
+	assert.equal(sync.parseSyncCursor(JSON.stringify({ phase: "initial", startHistoryId: "1", startedAt: "x" })).startedAt, undefined);
 	assert.equal(sync.parseSyncCursor("not json"), null);
 	assert.equal(sync.parseSyncCursor(JSON.stringify({ phase: "initial" })), null);
 });

@@ -25,8 +25,13 @@ export const GMAIL_MAX_MESSAGE_ATTEMPTS = 5;
 /** Local statuses the sync may overwrite; queued, scheduled, draft and failed sends belong to the app. */
 export const SYNCABLE_STATUSES = ["received", "sent", "archived", "spam", "trash"] as const;
 
-export function initialSyncQuery(days = INITIAL_SYNC_DAYS): string {
-	return `newer_than:${days}d`;
+/**
+ * The recent-mail listing. `beforeSeconds` bounds it to the moment the listing started, so
+ * mail that arrives meanwhile is left to history, which announces it as new.
+ */
+export function initialSyncQuery(beforeSeconds?: number, days = INITIAL_SYNC_DAYS): string {
+	const query = `newer_than:${days}d`;
+	return beforeSeconds && Number.isFinite(beforeSeconds) ? `${query} before:${Math.floor(beforeSeconds)}` : query;
 }
 
 /**
@@ -110,8 +115,8 @@ export function advanceHistoryCursor(
 }
 
 /** After an expired history id: list recent mail again, then continue from the profile's history id. */
-export function restartCursor(profileHistoryId: string): GmailSyncCursor {
-	return { phase: "initial", startHistoryId: profileHistoryId };
+export function restartCursor(profileHistoryId: string, now = Date.now()): GmailSyncCursor {
+	return { phase: "initial", startHistoryId: profileHistoryId, startedAt: Math.floor(now / 1000) };
 }
 
 export function parseSyncCursor(value: string | null | undefined): GmailSyncCursor | null {
@@ -123,6 +128,7 @@ export function parseSyncCursor(value: string | null | undefined): GmailSyncCurs
 		delete cursor.step;
 		delete cursor.claimed;
 		if (cursor.work && !isSyncWork(cursor.work)) delete cursor.work;
+		if (cursor.phase === "initial" && "startedAt" in cursor && typeof cursor.startedAt !== "number") delete cursor.startedAt;
 		return cursor as GmailSyncCursor;
 	} catch {
 		// An unreadable cursor restarts the sync.

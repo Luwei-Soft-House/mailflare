@@ -6,7 +6,7 @@ import { newId } from "@/lib/ids";
 import { GmailClient } from "./api";
 import type { GmailLinkSummary, GmailSyncCursor } from "./gmail-types";
 import { claimGmailSync, enqueueGmailSync, newGmailSyncStep } from "./sync";
-import { normalizeGoogleEmail, parseSyncCursor, serializeSyncCursor } from "./sync-utils";
+import { normalizeGoogleEmail, parseSyncCursor, restartCursor, serializeSyncCursor } from "./sync-utils";
 
 type LinkRow = typeof gmailLinks.$inferSelect;
 
@@ -72,7 +72,7 @@ export async function linkMailboxToGmail(
 	}
 
 	const now = new Date();
-	const cursor: GmailSyncCursor = { phase: "initial", startHistoryId: profile.historyId };
+	const cursor: GmailSyncCursor = restartCursor(profile.historyId, now.getTime());
 	// Relinking replaces the cursor, so a step still queued for the previous link is ignored.
 	const step = newGmailSyncStep();
 	const values = {

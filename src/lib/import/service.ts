@@ -112,7 +112,7 @@ async function importMessageToMailbox(
 				gmailThreadId: input.gmail.threadId,
 				read: input.gmail.read,
 				starred: input.gmail.starred,
-				...(keepStatus ? {} : { status: input.gmail.status, folderId: input.gmail.folderId }),
+				...(keepStatus ? {} : { direction: input.gmail.direction, status: input.gmail.status, folderId: input.gmail.folderId }),
 			})
 			.where(and(eq(messages.id, existing.id), isNull(messages.gmailMessageId)));
 		return null;

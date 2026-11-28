@@ -302,7 +302,7 @@ async function runInitialChunk(context: SyncContext, cursor: Extract<GmailSyncCu
 	if (!hasSyncWork(work)) {
 		if (!cursor.listed) {
 			const page = await context.client.listMessages({
-				q: initialSyncQuery(),
+				q: initialSyncQuery(cursor.startedAt),
 				pageToken: cursor.pageToken,
 				maxResults: GMAIL_CHUNK_SIZE,
 				includeSpamTrash: true,
@@ -318,7 +318,7 @@ async function runInitialChunk(context: SyncContext, cursor: Extract<GmailSyncCu
 			work = { added: [], relabeled: [], deleted: [] };
 		}
 	}
-	// The recent-mail listing fills the mailbox; it is not new mail, so nothing is announced.
+	// The recent-mail listing fills the mailbox with mail older than the link; nothing is announced.
 	const outcome = await runSyncWork(context, work, { announce: false });
 	next = withWork({ ...next, imported: (cursor.imported ?? 0) + outcome.imported }, outcome.work);
 	if (!outcome.work && next.listed) {

@@ -80,7 +80,9 @@ function fakeGmail() {
 		if (path === "/profile") return Response.json({ emailAddress: "ana@luwei.com.br", historyId: state.historyId });
 		if (path === "/labels") return Response.json({ labels: [{ id: "INBOX", name: "INBOX", type: "system" }, { id: "Label_7", name: "Contratos", type: "user" }, { id: "Label_8", name: "Clientes", type: "user" }] });
 		if (path === "/messages") {
-			const ids = [...state.messages.keys()];
+			// `before:<seconds>` leaves out messages Gmail received at or after that moment.
+			const before = Number((url.searchParams.get("q") ?? "").match(/before:(\d+)/)?.[1] ?? Infinity);
+			const ids = [...state.messages.keys()].filter((id) => (state.messages.get(id).receivedAt ?? 0) < before);
 			const start = Number(url.searchParams.get("pageToken") ?? 0);
 			const size = 2;
 			const page = ids.slice(start, start + size).map((id) => ({ id, threadId: `t-${id}` }));
@@ -218,7 +220,9 @@ test("history adds new mail, applies label changes and survives an expired histo
 	gmail.state.historyId = "900";
 	await runGmailSyncChunk(env, "gl1", await claimGmailSync(env, "gl1"));
 	// The first chunk after the 404 restarts the recent-mail listing from the profile's history id.
-	assert.deepEqual(cursor(), { phase: "initial", startHistoryId: "900" });
+	const restarted = cursor();
+	assert.equal(typeof restarted.startedAt, "number", "the restarted listing is bounded to the restart time");
+	assert.deepEqual({ ...restarted, startedAt: undefined }, { phase: "initial", startHistoryId: "900", startedAt: undefined });
 	gmail.state.history = null;
 	await drain();
 	assert.equal(link().status, "active");
@@ -336,6 +340,35 @@ test("new inbound mail from history is announced like delivered mail; the initia
 	assert.equal(sent[0].event_type, "message.inbound");
 	assert.equal(JSON.parse(sent[0].payload).data.messageId, g5.id);
 	assert.equal(JSON.parse(sent[0].payload).data.subject, "Novo");
+});
+
+test("mail that arrives while the initial listing runs is left to history and announced", async (t) => {
+	const { env, gmail, queue, drain, database, notifications } = await setup(t);
+	const linkedAt = Math.floor(Date.now() / 1000);
+	database.db.prepare("UPDATE gmail_links SET sync_cursor = ? WHERE id = 'gl1'").run(JSON.stringify({ phase: "initial", startHistoryId: "500", startedAt: linkedAt }));
+	// Received after the link: Gmail has it already when the listing runs, but it is new mail.
+	gmail.state.messages.set("g5", { labelIds: ["INBOX", "UNREAD"], raw: rawMessage("g5", "Chegou agora"), receivedAt: linkedAt + 5 });
+	queue.push({ kind: "gmail.sync", linkId: "gl1" });
+	await drain();
+	assert.ok(gmail.state.calls.some((call) => call.includes(`before%3A${linkedAt}`)), "the listing is bounded to link time");
+	assert.equal(database.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE gmail_message_id = 'g5'").get().n, 0);
+	assert.equal(notifications.length, 0);
+
+	gmail.state.history = { history: [{ id: "501", messagesAdded: [{ message: { id: "g5" } }] }], historyId: "502" };
+	queue.push({ kind: "gmail.sync", linkId: "gl1", step: await claimGmailSync(env, "gl1") });
+	await drain();
+	const g5 = database.db.prepare("SELECT id FROM messages WHERE gmail_message_id = 'g5'").get();
+	assert.deepEqual(notifications.map((item) => [item.messageId, item.subject]), [[g5.id, "Chegou agora"]]);
+});
+
+test("adopting Gmail's placement also sets the direction of an existing copy", async (t) => {
+	const { queue, drain, database } = await setup(t);
+	database.db.prepare(`INSERT INTO messages (id, user_id, mailbox_id, direction, provider_message_id, from_addr, to_addr, subject, status, read, starred, created_at)
+		VALUES ('m-out', 'u1', 'mb1', 'outbound', '<g1@example.com>', 'cliente@example.com', 'ana@luwei.com.br', 'Pedido', 'archived', 1, 0, ?)`).run(Math.floor(Date.now() / 1000));
+	queue.push({ kind: "gmail.sync", linkId: "gl1" });
+	await drain();
+	const row = database.db.prepare("SELECT gmail_message_id, status, direction FROM messages WHERE id = 'm-out'").get();
+	assert.deepEqual({ ...row }, { gmail_message_id: "g1", status: "received", direction: "inbound" });
 });
 
 test("a message Gmail fails to return keeps the history position until it is stored or given up", async (t) => {
