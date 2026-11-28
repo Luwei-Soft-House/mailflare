@@ -27,6 +27,23 @@ export function SignatureTemplatePanel({ address, hostname, displayName, disable
 	const [nome, setNome] = useState(displayName ?? "");
 	const [cargo, setCargo] = useState("");
 	const [telefone, setTelefone] = useState("");
+	const [syncedName, setSyncedName] = useState(displayName);
+
+	// O nome do perfil pode mudar na mesma tela: acompanha enquanto a pessoa não editou o campo.
+	if (syncedName !== displayName) {
+		if (nome === (syncedName ?? "")) setNome(displayName ?? "");
+		setSyncedName(displayName);
+	}
+
+	const apply = () => {
+		if (!disabled && nome.trim()) onApply(renderSignature(model, { nome, cargo, telefone, email: address }));
+	};
+	// Os campos ficam dentro do formulário de assinatura: Enter aplica o modelo em vez de salvar o HTML anterior.
+	const applyOnEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
+		if (event.key !== "Enter") return;
+		event.preventDefault();
+		apply();
+	};
 
 	return (
 		<details className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
@@ -49,15 +66,15 @@ export function SignatureTemplatePanel({ address, hostname, displayName, disable
 				</div>
 				<div className="space-y-1">
 					<Label htmlFor="signatureTemplateName">{t("settings.signature.template.name")}</Label>
-					<Input id="signatureTemplateName" value={nome} onChange={(event) => setNome(event.target.value)} disabled={disabled} />
+					<Input id="signatureTemplateName" value={nome} onChange={(event) => setNome(event.target.value)} onKeyDown={applyOnEnter} disabled={disabled} />
 				</div>
 				<div className="space-y-1">
 					<Label htmlFor="signatureTemplateRole">{t("settings.signature.template.role")}</Label>
-					<Input id="signatureTemplateRole" value={cargo} onChange={(event) => setCargo(event.target.value)} disabled={disabled} />
+					<Input id="signatureTemplateRole" value={cargo} onChange={(event) => setCargo(event.target.value)} onKeyDown={applyOnEnter} disabled={disabled} />
 				</div>
 				<div className="space-y-1 sm:col-span-2">
 					<Label htmlFor="signatureTemplatePhone">{t("settings.signature.template.phone")}</Label>
-					<Input id="signatureTemplatePhone" value={telefone} onChange={(event) => setTelefone(event.target.value)} inputMode="tel" disabled={disabled} />
+					<Input id="signatureTemplatePhone" value={telefone} onChange={(event) => setTelefone(event.target.value)} inputMode="tel" onKeyDown={applyOnEnter} disabled={disabled} />
 				</div>
 			</div>
 			<Button
@@ -65,7 +82,7 @@ export function SignatureTemplatePanel({ address, hostname, displayName, disable
 				variant="outline"
 				className="mt-3"
 				disabled={disabled || !nome.trim()}
-				onClick={() => onApply(renderSignature(model, { nome, cargo, telefone, email: address }))}
+				onClick={apply}
 			>
 				{t("settings.signature.template.apply")}
 			</Button>
