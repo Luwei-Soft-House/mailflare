@@ -43,12 +43,17 @@ export function encodeHeaderWord(value: string): string {
 
 /** Encodes the display name of one `Name <address>` entry; bare addresses pass through. */
 export function encodeAddress(entry: string): string {
-	const match = entry.trim().match(/^(.*?)\s*<([^<>]+)>$/);
-	if (!match) return entry.trim();
-	const name = match[1].trim().replace(/^"(.*)"$/, "$1");
-	if (!name) return `<${match[2]}>`;
-	if (!isAscii(name)) return `${encodeHeaderWord(name)} <${match[2]}>`;
-	return /[()<>@,;:\\".[\]]/.test(name) ? `"${name.replace(/(["\\])/g, "\\$1")}" <${match[2]}>` : `${name} <${match[2]}>`;
+	// Sem regex com quantificadores encadeados: o endereço vem do usuário (CodeQL: ReDoS).
+	const trimmed = entry.trim();
+	const open = trimmed.lastIndexOf("<");
+	if (open < 0 || !trimmed.endsWith(">")) return trimmed;
+	const address = trimmed.slice(open + 1, -1);
+	if (!address || address.includes("<") || address.includes(">")) return trimmed;
+	let name = trimmed.slice(0, open).trim();
+	if (name.length >= 2 && name.startsWith('"') && name.endsWith('"')) name = name.slice(1, -1);
+	if (!name) return `<${address}>`;
+	if (!isAscii(name)) return `${encodeHeaderWord(name)} <${address}>`;
+	return /[()<>@,;:\\".[\]]/.test(name) ? `"${name.replace(/(["\\])/g, "\\$1")}" <${address}>` : `${name} <${address}>`;
 }
 
 function addressHeader(name: string, entries: readonly string[] | undefined): string[] {

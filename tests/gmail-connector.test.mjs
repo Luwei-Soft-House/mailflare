@@ -154,7 +154,7 @@ test("history paging keeps the start until the last page and resumes from the sa
 	};
 	const requests = [];
 	const fetch = async (url) => {
-		if (url.startsWith("https://oauth2.googleapis.com")) return Response.json({ access_token: "t", expires_in: 3600 });
+		if (new URL(url).host === "oauth2.googleapis.com") return Response.json({ access_token: "t", expires_in: 3600 });
 		const parsed = new URL(url);
 		requests.push(parsed);
 		return Response.json(pages[parsed.searchParams.get("pageToken") ?? ""]);
@@ -186,7 +186,7 @@ test("history paging keeps the start until the last page and resumes from the sa
 });
 
 test("an expired history id is recognised and restarts from recent mail", async () => {
-	const fetch = async (url) => url.startsWith("https://oauth2.googleapis.com")
+	const fetch = async (url) => new URL(url).host === "oauth2.googleapis.com"
 		? Response.json({ access_token: "t", expires_in: 3600 })
 		: Response.json({ error: { code: 404, message: "Requested entity was not found.", status: "NOT_FOUND" } }, { status: 404 });
 	auth.clearGmailTokenCache();
@@ -266,7 +266,7 @@ test("the raw MIME parses back with every recipient, part and attachment", async
 test("messages.send uploads the MIME as multipart/related with the thread id first", async () => {
 	let captured;
 	const fetch = async (url, init) => {
-		if (url.startsWith("https://oauth2.googleapis.com")) return Response.json({ access_token: "t", expires_in: 3600 });
+		if (new URL(url).host === "oauth2.googleapis.com") return Response.json({ access_token: "t", expires_in: 3600 });
 		captured = { url, init };
 		return Response.json({ id: "18c1", threadId: "18b0", labelIds: ["SENT"] });
 	};
@@ -285,4 +285,16 @@ test("messages.send uploads the MIME as multipart/related with the thread id fir
 	assert.ok(parts[1].includes("Content-Type: application/json; charset=UTF-8\r\n\r\n{\"threadId\":\"18b0\"}"));
 	assert.ok(parts[2].startsWith("\r\nContent-Type: message/rfc822\r\n\r\nSubject: oi\r\n\r\ncorpo\r\n"));
 	assert.equal(parts[3], "--\r\n");
+});
+
+test("encodeAddress keeps the name/address split and stays linear on hostile input", () => {
+	assert.equal(mime.encodeAddress("Ana Souza <ana@luwei.com.br>"), "Ana Souza <ana@luwei.com.br>");
+	assert.equal(mime.encodeAddress('"Souza, Ana" <ana@luwei.com.br>'), '"Souza, Ana" <ana@luwei.com.br>');
+	assert.equal(mime.encodeAddress("<ana@luwei.com.br>"), "<ana@luwei.com.br>");
+	assert.equal(mime.encodeAddress("ana@luwei.com.br"), "ana@luwei.com.br");
+	assert.match(mime.encodeAddress("João <joao@luweidev.com.br>"), /^=\?UTF-8\?B\?.+\?= <joao@luweidev\.com\.br>$/);
+	const hostile = `a${" ".repeat(50_000)}<`;
+	const started = performance.now();
+	assert.equal(mime.encodeAddress(hostile), hostile.trim());
+	assert.ok(performance.now() - started < 200, "encodeAddress must not backtrack on long whitespace");
 });
