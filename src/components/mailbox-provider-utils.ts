@@ -7,6 +7,14 @@ let mailboxesRequest: Promise<MailboxOption[]> | null = null;
 let mailboxesRequestSessionToken: string | null = null;
 let cacheGeneration = 0;
 export const SELECTED_MAILBOX_STORAGE_KEY = "selected-mailbox-id";
+/** "1" or "0": whether the mail lists show every accessible mailbox at once. Absent means the default. */
+export const VIEW_ALL_MAILBOXES_STORAGE_KEY = "view-all-mailboxes";
+
+/** People with more than one mailbox start in the unified view; one mailbox needs no switch at all. */
+export function resolveViewAllMailboxes(stored: string | null, mailboxCount: number): boolean {
+	if (mailboxCount < 2) return false;
+	return stored === null ? true : stored === "1";
+}
 
 /**
  * The primary mailbox is the one at the account address; it is the only mailbox
@@ -28,6 +36,8 @@ export function clearMailboxClientState() {
 	clearMailboxesCache();
 	if (typeof window !== "undefined") {
 		localStorage.removeItem(SELECTED_MAILBOX_STORAGE_KEY);
+		// The view preference belongs to the account that chose it.
+		localStorage.removeItem(VIEW_ALL_MAILBOXES_STORAGE_KEY);
 	}
 }
 

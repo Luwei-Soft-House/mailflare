@@ -414,6 +414,8 @@
 	"account.calendar": "കലണ്ടർ",
 	"account.settings": "ക്രമീകരണങ്ങൾ",
 	"account.inboxes": "ഇൻബോക്സുകൾ ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "മറ്റ് അക്കൗണ്ടുകൾ",
 	"account.admin": "അഡ്മിൻ",
 	"account.addAnother": "മറ്റൊരു അക്കൗണ്ട് ചേർക്കുക",

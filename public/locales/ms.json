@@ -413,6 +413,8 @@
 	"account.calendar": "Kalendar",
 	"account.settings": "Tetapan",
 	"account.inboxes": "Peti masuk ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "Akaun lain",
 	"account.admin": "Admin",
 	"account.addAnother": "Tambah akaun lain",

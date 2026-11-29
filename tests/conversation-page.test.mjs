@@ -88,3 +88,16 @@ test("an offset past the end returns no heads and retains the real total", async
 	assert.equal(fixture.queryCount(), 2);
 	assert.deepEqual(page, { ids: [], total: 1 });
 });
+
+test("the same email delivered to two mailboxes stays two conversations in the unified view", async (t) => {
+	const fixture = createConversationFixture(SqliteDatabase, [
+		at(100, "copy-a", "<offer@example.com>", "mine"),
+		at(101, "copy-b", "<offer@example.com>", "shared"),
+		at(102, "reply-a", "<offer@example.com>", "mine"),
+	]);
+	t.after(() => fixture.database.db.close());
+	const { sql } = await import("drizzle-orm");
+	const page = await loadConversationPage({ db: fixture.db, where: sql`status = ${"received"}`, offset: 0, limit: 25 });
+	assert.equal(page.total, 2, "one conversation per mailbox, though the thread id is shared");
+	assert.deepEqual(page.ids, ["reply-a", "copy-b"]);
+});

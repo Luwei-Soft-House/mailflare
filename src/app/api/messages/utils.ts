@@ -1,6 +1,20 @@
 import { countDistinct, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import { messages } from "@/db/schema";
+import { concatText } from "@/db/sql";
 import type { ConversationPage, ConversationPageInput, MessageListColumns } from "./types";
+
+/**
+ * One conversation per mailbox. Thread ids come from Message-IDs, so the same email delivered to two
+ * mailboxes shares one: without the mailbox in the key, the unified view would fold both copies into
+ * one row and an action on it would reach both mailboxes.
+ */
+export function conversationKeySql() {
+	return concatText(sql`coalesce(${messages.mailboxId}, '')`, ":", sql`coalesce(${messages.threadId}, ${messages.id})`);
+}
+
+export function conversationKey(row: { mailboxId: string | null; threadId: string | null; id: string }): string {
+	return `${row.mailboxId ?? ""}:${row.threadId ?? row.id}`;
+}
 
 export function getMessageListColumns(): MessageListColumns {
 	return Object.fromEntries(
@@ -10,7 +24,7 @@ export function getMessageListColumns(): MessageListColumns {
 
 /** Select one newest matching message per thread before applying pagination. */
 export async function loadConversationPage({ db, where, offset, limit }: ConversationPageInput): Promise<ConversationPage> {
-	const threadKey = sql<string>`coalesce(${messages.threadId}, ${messages.id})`;
+	const threadKey = sql<string>`${conversationKeySql()}`;
 
 	// A conversation sorts by its newest matching message, so the first page of
 	// heads is just the first occurrence of each thread key while scanning
@@ -63,7 +77,7 @@ export async function loadConversationPage({ db, where, offset, limit }: Convers
 }
 
 async function loadConversationPageWindowed({ db, where, offset, limit }: ConversationPageInput): Promise<ConversationPage> {
-	const threadKey = sql<string>`coalesce(${messages.threadId}, ${messages.id})`;
+	const threadKey = sql<string>`${conversationKeySql()}`;
 	const ranked = db
 		.select({
 			id: messages.id,

@@ -419,6 +419,8 @@
 	"account.calendar": "Calendário",
 	"account.settings": "Configurações",
 	"account.inboxes": "Caixas ({count})",
+	"account.allInboxes": "Todas as caixas",
+	"account.allInboxesHint": "{count} caixas em uma só lista",
 	"account.otherAccounts": "Outras contas",
 	"account.admin": "Administração",
 	"account.addAnother": "Adicionar outra conta",

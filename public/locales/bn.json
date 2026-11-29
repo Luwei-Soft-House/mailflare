@@ -414,6 +414,8 @@
 	"account.calendar": "ক্যালেন্ডার",
 	"account.settings": "সেটিংস",
 	"account.inboxes": "ইনবক্স ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "অন্যান্য অ্যাকাউন্ট",
 	"account.admin": "অ্যাডমিন",
 	"account.addAnother": "আরেকটি অ্যাকাউন্ট যোগ করুন",

@@ -27,6 +27,8 @@ export type MessageListRowProps = {
 	opening?: boolean;
 	compact?: boolean;
 	currentAccountName?: string;
+	/** Short name of the receiving mailbox, shown in the unified view. */
+	mailboxLabel?: string;
 	onSelectedChange: (messageId: string, selected: boolean) => void;
 	onMessageAction: (messageId: string, action: RowMessageAction) => Promise<void>;
 	onOpening?: (messageId: string) => void;

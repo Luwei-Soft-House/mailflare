@@ -414,6 +414,8 @@
 	"account.calendar": "දින දර්ශනය",
 	"account.settings": "සැකසීම්",
 	"account.inboxes": "එන ලිපි පෙට්ටි ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "වෙනත් ගිණුම්",
 	"account.admin": "පරිපාලක",
 	"account.addAnother": "තවත් ගිණුමක් එක් කරන්න",

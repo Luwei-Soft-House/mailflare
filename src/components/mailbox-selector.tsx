@@ -3,7 +3,7 @@ import { alertDialog, confirmDestructive } from "@/components/ui/confirm-dialog"
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Check, ChevronDown, LogOut, Settings, ShieldCheck, UserPlus, UserRound, UsersRound } from "@/components/icons";
+import { Check, ChevronDown, Inbox, LogOut, Settings, ShieldCheck, UserPlus, UserRound, UsersRound } from "@/components/icons";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useDismissible } from "@/components/use-dismissible";
 import { AppsMenu } from "@/components/apps-menu";
@@ -143,7 +143,7 @@ function MailboxAccountRow({ mailbox, unread, avatarUrl, onSelect }: MailboxAcco
 
 export function MailboxSelector({ initialUser }: MailboxSelectorProps = {}) {
 	const { t } = useLanguage();
-	const { selectedMailbox, setSelectedMailbox, mailboxes, isLoading } = useSelectedMailbox();
+	const { selectedMailbox, setSelectedMailbox, mailboxes, isLoading, viewAllMailboxes, setViewAllMailboxes } = useSelectedMailbox();
 	const pathname = usePathname();
 	const router = useRouter();
 	const [open, setOpen] = useState(false);
@@ -237,19 +237,23 @@ export function MailboxSelector({ initialUser }: MailboxSelectorProps = {}) {
 		return <Skeleton className="h-10 w-10 rounded-full" />;
 	}
 
-	const selectedName = selectedMailbox ? getMailboxName(selectedMailbox) : user?.name ?? t("account.fallbackName");
-	const selectedEmail = selectedMailbox ? getMailboxAddress(selectedMailbox) : user?.email ?? "";
-	const selectedMailboxAvatarUrl = selectedMailbox
-		? mailboxAvatarUrls[selectedMailbox.id]
+	// The unified view always presents the signed-in person, not the mailbox of the email open at the moment.
+	const shownMailbox = viewAllMailboxes ? mailboxes.find((mailbox) => mailbox.isPrimary) ?? selectedMailbox : selectedMailbox;
+	const selectedName = shownMailbox ? getMailboxName(shownMailbox) : user?.name ?? t("account.fallbackName");
+	const selectedEmail = shownMailbox ? getMailboxAddress(shownMailbox) : user?.email ?? "";
+	const shownMailboxAvatarUrl = shownMailbox
+		? mailboxAvatarUrls[shownMailbox.id]
 		: undefined;
-	const selectedHasAvatar = selectedMailbox
-		? !!selectedMailbox.hasAvatar || !!selectedMailboxAvatarUrl
+	const selectedHasAvatar = shownMailbox
+		? !!shownMailbox.hasAvatar || !!shownMailboxAvatarUrl
 		: hasAvatar;
-	const selectedAvatarUrl = selectedMailbox
-		? selectedMailboxAvatarUrl ?? `/api/mailboxes/${selectedMailbox.id}/avatar`
+	const selectedAvatarUrl = shownMailbox
+		? shownMailboxAvatarUrl ?? `/api/mailboxes/${shownMailbox.id}/avatar`
 		: avatarUrl;
-	const identityPending = isLoading && !selectedMailbox;
-	const otherMailboxes = mailboxes.filter((mailbox) => mailbox.id !== selectedMailbox?.id);
+	const identityPending = isLoading && !shownMailbox;
+	// The unified view lists every mailbox below "All inboxes"; a single mailbox view lists the others.
+	const otherMailboxes = viewAllMailboxes ? mailboxes : mailboxes.filter((mailbox) => mailbox.id !== selectedMailbox?.id);
+	const totalUnread = counts.mailboxes.reduce((sum, count) => sum + (count.unread ?? 0), 0);
 	const adminActive = isAdminPath(pathname);
 
 	async function logout() {
@@ -288,7 +292,7 @@ export function MailboxSelector({ initialUser }: MailboxSelectorProps = {}) {
 			avatarUrl={selectedAvatarUrl}
 			placeholder={identityPending}
 			onAvatarError={() => {
-				if (!selectedMailbox) setHasAvatar(false);
+				if (!shownMailbox) setHasAvatar(false);
 			}}
 		/>
 	);
@@ -333,13 +337,13 @@ export function MailboxSelector({ initialUser }: MailboxSelectorProps = {}) {
 								size="large"
 								placeholder={identityPending}
 								onAvatarError={() => {
-									if (!selectedMailbox) setHasAvatar(false);
+									if (!shownMailbox) setHasAvatar(false);
 								}}
 							/>
 							<div className="min-w-0 flex-1">
 								<div className="flex items-center gap-2">
 									<p className="truncate text-lg font-semibold text-neutral-900">{selectedName}</p>
-									{selectedMailbox?.type === "shared" && (
+									{shownMailbox?.type === "shared" && (
 										<Tooltip label={t("account.sharedInbox")}>
 											<span title={t("account.sharedInbox")} aria-label={t("account.sharedInbox")} className="shrink-0 text-blue-600">
 												<UsersRound className="h-4 w-4" />
@@ -351,17 +355,39 @@ export function MailboxSelector({ initialUser }: MailboxSelectorProps = {}) {
 									{selectedEmail}
 								</p>
 							</div>
-							<Check className="h-5 w-5 shrink-0 text-blue-600" />
+							{!viewAllMailboxes && <Check className="h-5 w-5 shrink-0 text-blue-600" />}
 						</Link>
 						{otherMailboxes.length > 0 && (
 							<div className="mt-3 border-t border-neutral-100 pt-2">
+								{mailboxes.length > 1 && (
+									<button
+										type="button"
+										onClick={() => {
+											setViewAllMailboxes(true);
+											setOpen(false);
+											router.push("/inbox");
+										}}
+										aria-pressed={viewAllMailboxes}
+										className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-blue-50 ${viewAllMailboxes ? "bg-blue-50" : ""}`}
+									>
+										<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white"><Inbox className="h-5 w-5" /></span>
+										<div className="min-w-0 flex-1">
+											<p className="truncate text-sm font-semibold text-neutral-900">{t("account.allInboxes")}</p>
+											<p className="truncate text-xs text-neutral-500">{t("account.allInboxesHint", { count: mailboxes.length })}</p>
+										</div>
+										{totalUnread > 0 && (
+											<span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-700">{totalUnread > 99 ? "99+" : totalUnread}</span>
+										)}
+										{viewAllMailboxes && <Check className="h-5 w-5 shrink-0 text-blue-600" />}
+									</button>
+								)}
 								<button
 									type="button"
 									onClick={() => setInboxesOpen((value) => !value)}
 									aria-expanded={inboxesOpen}
 									className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 hover:bg-[#f2f6fc]"
 								>
-									{t("account.inboxes", { count: otherMailboxes.length })}
+									{t("account.inboxes", { count: mailboxes.length })}
 									<ChevronDown size={16} className={`transition-transform ${inboxesOpen ? "rotate-180" : ""}`} />
 								</button>
 								{inboxesOpen && otherMailboxes.map((mailbox) => {
@@ -373,6 +399,7 @@ export function MailboxSelector({ initialUser }: MailboxSelectorProps = {}) {
 											unread={mailboxCount?.unread ?? 0}
 											avatarUrl={mailboxAvatarUrls[mailbox.id]}
 											onSelect={() => {
+												setViewAllMailboxes(false);
 												setSelectedMailbox(mailbox);
 												setOpen(false);
 												router.push("/inbox");

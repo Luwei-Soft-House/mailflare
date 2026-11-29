@@ -414,6 +414,8 @@
 	"account.calendar": "Kalender",
 	"account.settings": "Einstellungen",
 	"account.inboxes": "Postfächer ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "Weitere Konten",
 	"account.admin": "Administration",
 	"account.addAnother": "Weiteres Konto hinzufügen",

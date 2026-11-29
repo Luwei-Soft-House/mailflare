@@ -54,7 +54,10 @@ export async function runFollowUpReminders(env: CloudflareEnv, now: Date): Promi
 }
 
 /** The user's reminders that came due without a reply, newest first. A reply that arrived since closes them. */
-export async function listDueFollowUps(env: CloudflareEnv, userId: string, mailboxId?: string | null): Promise<DueFollowUp[]> {
+/** `mailboxIds`: one mailbox, or every mailbox the person can read now (the unified view). */
+export async function listDueFollowUps(env: CloudflareEnv, userId: string, mailboxIds: string | readonly string[]): Promise<DueFollowUp[]> {
+	const scope = typeof mailboxIds === "string" ? [mailboxIds] : [...mailboxIds];
+	if (!scope.length) return [];
 	try {
 		const rows = await getDb(env)
 			.select({
@@ -72,7 +75,7 @@ export async function listDueFollowUps(env: CloudflareEnv, userId: string, mailb
 			.where(and(
 				eq(followUps.userId, userId),
 				eq(followUps.status, "due"),
-				...(mailboxId ? [eq(messages.mailboxId, mailboxId)] : []),
+				inArray(messages.mailboxId, scope),
 			))
 			.orderBy(desc(followUps.dueAt))
 			.limit(MAX_LISTED);

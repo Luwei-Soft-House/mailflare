@@ -13,7 +13,7 @@ import { tracksAccountIdentity } from "@/lib/profile/identity-utils";
 import { buildSearchConditions } from "@/lib/search/conditions";
 import { getRequestTimeZone } from "@/lib/time/utils";
 import { scheduledMessageCondition } from "@/lib/email/scheduled";
-import { getMessageListColumns, loadConversationPage } from "./utils";
+import { conversationKey, conversationKeySql, getMessageListColumns, loadConversationPage } from "./utils";
 import type { ListMessage } from "./types";
 import { getOpenCounts } from "@/lib/tracking/open-tracking";
 import { summarizeNotesForRows } from "@/lib/notes/service";
@@ -104,7 +104,7 @@ export async function GET(request: Request) {
 	}
 	const where = and(...conditions);
 	// Messages that were never threaded (older rows, drafts) stand alone.
-	const threadKey = sql<string>`coalesce(${messages.threadId}, ${messages.id})`;
+	const threadKey = sql<string>`${conversationKeySql()}`;
 
 	// The list renders `snippet`. Bodies stay on the thread endpoint.
 	const messageListColumns = getMessageListColumns();
@@ -125,7 +125,7 @@ export async function GET(request: Request) {
 			: [];
 		const rowById = new Map(rows.map((row) => [row.id, row]));
 		rows = page.ids.map((id) => rowById.get(id)).filter((row): row is ListMessage => !!row);
-		const keys = rows.map((row) => row.threadId ?? row.id);
+		const keys = rows.map(conversationKey);
 		if (keys.length > 0) {
 			const members = await db
 				.select({ id: messages.id, key: threadKey, read: messages.read })
@@ -168,13 +168,14 @@ export async function GET(request: Request) {
 		threadIds.length > 0
 			? db
 				.select({
+					mailboxId: messages.mailboxId,
 					threadId: messages.threadId,
 					total: count(),
 					unread: sum(sql`case when ${messages.read} then 0 else 1 end`),
 				})
 				.from(messages)
 				.where(and(scope, inArray(messages.threadId, threadIds), isNotNull(messages.threadId), notInArray(messages.status, ["draft", "trash"])))
-				.groupBy(messages.threadId)
+				.groupBy(messages.mailboxId, messages.threadId)
 			: [],
 		scheduled === "true" && rows.length > 0
 			? db
@@ -203,7 +204,7 @@ export async function GET(request: Request) {
 	]);
 	const threadCounts = new Map<string, { total: number; unread: number }>();
 	for (const row of countRows) {
-		if (row.threadId) threadCounts.set(row.threadId, { total: row.total, unread: Number(row.unread ?? 0) });
+		if (row.threadId) threadCounts.set(`${row.mailboxId ?? ""}:${row.threadId}`, { total: row.total, unread: Number(row.unread ?? 0) });
 	}
 	const scheduledAtByMessageId = new Map<string, string>();
 	for (const job of jobs) {
@@ -222,8 +223,8 @@ export async function GET(request: Request) {
 	// reading pane loads them from /api/messages/[id]/thread, so they are
 	// neither selected nor sent here.
 	const enrichedRows = rows.map(({ rawR2Key: _rawR2Key, ...message }) => {
-		const threadStats = message.threadId ? threadCounts.get(message.threadId) : undefined;
-		const folderUnread = scopedThreadCounts.get(message.threadId ?? message.id)?.unread;
+		const threadStats = message.threadId ? threadCounts.get(conversationKey(message)) : undefined;
+		const folderUnread = scopedThreadCounts.get(conversationKey(message))?.unread;
 		const contactMap = contactMapsByUserId.get(message.userId);
 		const accountName = message.mailboxId ? mailboxNameMap.get(message.mailboxId) : null;
 		const firstTo = getFirstEmailAddressEntry(message.toAddr);
@@ -240,7 +241,7 @@ export async function GET(request: Request) {
 			threadCount: threadStats?.total || 1,
 			threadUnread: (groupByThread ? folderUnread : threadStats?.unread) || 0,
 			...(groupByThread
-				? { threadMessageIds: threadMessageIds.get(message.threadId ?? message.id) ?? [message.id] }
+				? { threadMessageIds: threadMessageIds.get(conversationKey(message)) ?? [message.id] }
 				: {}),
 		};
 	});

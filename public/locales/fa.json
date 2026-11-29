@@ -414,6 +414,8 @@
 	"account.calendar": "تقویم",
 	"account.settings": "تنظیمات",
 	"account.inboxes": "صندوق‌های ورودی ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "سایر حساب‌ها",
 	"account.admin": "مدیر",
 	"account.addAnother": "افزودن حساب دیگر",
