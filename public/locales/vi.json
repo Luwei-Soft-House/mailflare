@@ -409,6 +409,8 @@
 	"account.calendar": "Lịch",
 	"account.settings": "Cài đặt",
 	"account.inboxes": "Hộp thư đến ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "Tài khoản khác",
 	"account.admin": "Quản trị",
 	"account.addAnother": "Thêm tài khoản khác",

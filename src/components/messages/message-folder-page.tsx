@@ -53,6 +53,8 @@ import {
 } from "@/lib/messages/permanent-delete-utils";
 import clsx from "clsx";
 import { DueFollowUps } from "@/components/follow-ups/due-follow-ups";
+import { getMailboxLabels } from "./mailbox-label-utils";
+import { MailboxTag } from "./mailbox-tag";
 import { getUserTimeZone, zonedDateFields } from "@/lib/time/utils";
 
 const pageSize = 25;
@@ -84,6 +86,7 @@ function MessageListRowComponent({
 	opening = false,
 	compact = false,
 	currentAccountName,
+	mailboxLabel,
 	onSelectedChange,
 	onMessageAction,
 	onOpening,
@@ -214,6 +217,7 @@ function MessageListRowComponent({
 						className={`mt-1 block truncate text-sm ${unread ? "font-semibold text-neutral-900" : "text-neutral-700"
 							}`}
 					>
+						{mailboxLabel && <MailboxTag label={mailboxLabel} className="mr-1.5 align-[1px]" />}
 						{message.subject ?? t("list.noSubject")}
 					</span>
 					<span className="mt-0.5 block truncate text-xs leading-5 text-neutral-500">
@@ -293,6 +297,7 @@ function MessageListRowComponent({
 					aria-current={active ? "true" : undefined}
 					className="min-w-0 truncate focus-visible:outline-none after:absolute after:inset-0"
 				>
+					{mailboxLabel && <MailboxTag label={mailboxLabel} className="mr-2 align-[1px]" />}
 					<span className={unread ? "font-semibold text-neutral-900" : ""}>
 						{rowMessage.subject ?? t("list.noSubject")}
 					</span>
@@ -360,7 +365,9 @@ export function MessageFolderPage({
 }: MessageFolderPageProps) {
 	const { t } = useLanguage();
 	const title = config.titleKey ? t(config.titleKey) : config.title;
-	const { selectedMailbox, isLoading: mailboxesLoading } = useSelectedMailbox();
+	const { selectedMailbox, mailboxes, listMailboxId, viewAllMailboxes, isLoading: mailboxesLoading } = useSelectedMailbox();
+	// In the unified view each row names the mailbox that received it.
+	const mailboxLabels = useMemo(() => (viewAllMailboxes ? getMailboxLabels(mailboxes) : null), [viewAllMailboxes, mailboxes]);
 	const { query } = useMailSearch();
 	const isMobile = useIsMobile();
 	const listState = useMessageListState();
@@ -395,14 +402,14 @@ export function MessageFolderPage({
 	const setSelectedMessages = listState?.setSelectedMessages ?? setInternalSelectedMessages;
 	const unreadOnly = listState?.unreadOnly ?? internalUnreadOnly;
 	const setUnreadOnly = listState?.setUnreadOnly ?? setInternalUnreadOnly;
-	const { messages, isLoading, total, limit, updateMessages } = useMessages(config.folder, selectedMailbox?.id, {
+	const { messages, isLoading, total, limit, updateMessages } = useMessages(config.folder, listMailboxId, {
 		query,
 		limit: pageSize,
 		offset,
 		read: unreadOnly ? "unread" : "all",
 		group: grouped ? "thread" : undefined,
 	}, !mailboxesLoading, config.folderId);
-	const { counts } = useMessageCounts(selectedMailbox?.id, !mailboxesLoading);
+	const { counts } = useMessageCounts(listMailboxId, !mailboxesLoading);
 	usePageLoading(mailboxesLoading || isLoading, true);
 	const headerIcons = config.headerIcons ?? [];
 	const hasActiveFilters = !!query.trim();
@@ -412,7 +419,7 @@ export function MessageFolderPage({
 	const titleTotal = folderCount?.total ?? total;
 	const titleUnread = folderCount?.unread ?? 0;
 	const mailboxAddress = getMailboxAddress(selectedMailbox);
-	const currentAccountName = selectedMailbox?.displayName ?? selectedMailbox?.localPart;
+	const currentAccountName = viewAllMailboxes ? undefined : selectedMailbox?.displayName ?? selectedMailbox?.localPart;
 	const pageRange = getPageRange(offset, messages.length, total);
 	const selectedIds = useMemo(
 		() => selectedMessages.map((message) => message.id),
@@ -436,7 +443,7 @@ export function MessageFolderPage({
 		if (usesSharedListState) return;
 		setOffset(0);
 		setSelectedMessages([]);
-	}, [usesSharedListState, query, selectedMailbox?.id, config.folder, config.folderId, unreadOnly, grouped, setOffset, setSelectedMessages]);
+	}, [usesSharedListState, query, listMailboxId, config.folder, config.folderId, unreadOnly, grouped, setOffset, setSelectedMessages]);
 
 	const previousOffset = useRef(offset);
 	useEffect(() => {
@@ -512,11 +519,13 @@ export function MessageFolderPage({
 
 	const permanentDeleteFolder = !config.folderId && supportsPermanentDelete(config.folder) ? config.folder : null;
 	async function emptyFolder() {
-		if (!permanentDeleteFolder || !selectedMailbox?.id) return;
+		// The unified view empties the folder in every mailbox the list shows.
+		const targets = listMailboxId ? [listMailboxId] : mailboxes.map((mailbox) => mailbox.id);
+		if (!permanentDeleteFolder || !targets.length) return;
 		if (!await confirmDestructive(getEmptyFolderConfirmText(permanentDeleteFolder, titleTotal, t))) return;
 		setEmptyingFolder(true);
 		try {
-			await emptyMessageFolder(selectedMailbox.id, permanentDeleteFolder);
+			for (const mailboxId of targets) await emptyMessageFolder(mailboxId, permanentDeleteFolder);
 			setOffset(0);
 		} catch (error) {
 			console.error(error);
@@ -680,7 +689,7 @@ export function MessageFolderPage({
 			)}
 
 			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-stable">
-				{config.folder === "inbox" && !config.folderId && offset === 0 && !mailboxesLoading && <DueFollowUps mailboxId={selectedMailbox?.id} />}
+				{config.folder === "inbox" && !config.folderId && offset === 0 && !mailboxesLoading && <DueFollowUps mailboxId={listMailboxId ?? undefined} />}
 				<div role="list" aria-label={title} className="divide-y divide-neutral-100">
 					{messages.map((message) => (
 						<MessageListRow
@@ -693,6 +702,7 @@ export function MessageFolderPage({
 							onOpening={markMessageOpening}
 							compact={compact || isMobile}
 							currentAccountName={currentAccountName}
+							mailboxLabel={mailboxLabels && message.mailboxId ? mailboxLabels.get(message.mailboxId) : undefined}
 							onSelectedChange={updateSelectedMessage}
 							onMessageAction={handleMessageAction}
 							dragMessageIds={selectedIdSet.has(message.id) ? selectedDragIds : undefined}

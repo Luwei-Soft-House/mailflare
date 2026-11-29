@@ -424,6 +424,8 @@
 	"account.calendar": "Kalendarz",
 	"account.settings": "Ustawienia",
 	"account.inboxes": "Skrzynki odbiorcze ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "Inne konta",
 	"account.admin": "Administracja",
 	"account.addAnother": "Dodaj kolejne konto",

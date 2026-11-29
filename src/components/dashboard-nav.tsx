@@ -111,8 +111,9 @@ export function DashboardNav({ className }: { className?: string }) {
   const moreOpen = moreOpenChoice ?? (hydrated && readStorage(MORE_OPEN_KEY, false));
   const foldersOpen = foldersOpenChoice ?? (hydrated && readStorage(FOLDERS_OPEN_KEY, false));
   const [foldersSectionOpen, toggleFoldersSection] = useSectionOpen("mailflare:nav:folders-section-open");
-  const { selectedMailbox, isLoading } = useSelectedMailbox();
-  const { counts } = useMessageCounts(selectedMailbox?.id, !isLoading);
+  const { selectedMailbox, listMailboxId, isLoading } = useSelectedMailbox();
+  // Folder counters follow the lists: every mailbox in the unified view.
+  const { counts } = useMessageCounts(listMailboxId, !isLoading);
   const [folders, setFolders] = useState<CustomFolder[]>([]);
   const [foldersMailboxId, setFoldersMailboxId] = useState(selectedMailbox?.id);
   if (foldersMailboxId !== selectedMailbox?.id) {

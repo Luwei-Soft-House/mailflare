@@ -424,6 +424,8 @@
 	"account.calendar": "Календар",
 	"account.settings": "Налаштування",
 	"account.inboxes": "Вхідні ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "Інші облікові записи",
 	"account.admin": "Адміністратор",
 	"account.addAnother": "Додати інший обліковий запис",

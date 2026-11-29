@@ -413,6 +413,8 @@
 	"account.calendar": "캘린더",
 	"account.settings": "설정",
 	"account.inboxes": "받은편지함 ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "다른 계정",
 	"account.admin": "관리자",
 	"account.addAnother": "다른 계정 추가",

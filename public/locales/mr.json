@@ -414,6 +414,8 @@
 	"account.calendar": "कॅलेंडर",
 	"account.settings": "सेटिंग्ज",
 	"account.inboxes": "इनबॉक्स ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "इतर खाती",
 	"account.admin": "अ‍ॅडमिन",
 	"account.addAnother": "दुसरे खाते जोडा",

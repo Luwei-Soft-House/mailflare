@@ -420,6 +420,8 @@
 	"account.openApps": "Open apps menu",
 	"account.settings": "Settings",
 	"account.inboxes": "Inboxes ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "Other accounts",
 	"account.signOutAccountConfirm": "Sign out {name} ({email})? You will need to sign in again to use this account.",
 	"account.admin": "Admin",

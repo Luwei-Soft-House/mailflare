@@ -12,7 +12,9 @@ import {
 	clearMailboxesCache,
 	fetchMailboxOptions,
 	isIdentityMailbox,
+	resolveViewAllMailboxes,
 	SELECTED_MAILBOX_STORAGE_KEY,
+	VIEW_ALL_MAILBOXES_STORAGE_KEY,
 } from "./mailbox-provider-utils";
 import {
 	AUTH_SESSION_CHANGED_EVENT,
@@ -40,10 +42,19 @@ export type MailboxOption = {
 };
 
 type MailboxContextValue = {
+	/**
+	 * The working mailbox: what composing, signatures, folders, settings and the assistant act on.
+	 * In the unified view it follows the email that is open, so a reply leaves from the mailbox that received it.
+	 */
 	selectedMailbox: MailboxOption | null;
 	setSelectedMailbox: (mb: MailboxOption | null) => void;
 	mailboxes: MailboxOption[];
 	isLoading: boolean;
+	/** Mail lists, counts and search cover every accessible mailbox at once. */
+	viewAllMailboxes: boolean;
+	setViewAllMailboxes: (value: boolean) => void;
+	/** The mailbox the lists are scoped to: null in the unified view. */
+	listMailboxId: string | null;
 };
 
 const MailboxContext = createContext<MailboxContextValue | null>(null);
@@ -58,6 +69,7 @@ export function MailboxProvider({ children }: { children: ReactNode }) {
 	const [mailboxes, setMailboxes] = useState<MailboxOption[]>([]);
 	const [selectedMailbox, setSelectedMailboxState] = useState<MailboxOption | null>(null);
 	const [isLoading, setIsLoading] = useState(true);
+	const [viewAllMailboxes, setViewAllState] = useState(false);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -67,6 +79,7 @@ export function MailboxProvider({ children }: { children: ReactNode }) {
 			.then((items) => {
 				if (cancelled || sessionToken !== getClientSessionToken()) return;
 				setMailboxes(items);
+				setViewAllState(resolveViewAllMailboxes(localStorage.getItem(VIEW_ALL_MAILBOXES_STORAGE_KEY), items.length));
 
 				const storedId = localStorage.getItem(SELECTED_MAILBOX_STORAGE_KEY);
 				if (storedId) {
@@ -97,6 +110,7 @@ export function MailboxProvider({ children }: { children: ReactNode }) {
 		function resetMailboxState() {
 			setMailboxes([]);
 			setSelectedMailboxState(null);
+			setViewAllState(false);
 			setIsLoading(true);
 		}
 
@@ -146,8 +160,16 @@ export function MailboxProvider({ children }: { children: ReactNode }) {
 		}
 	}, []);
 
+	const setViewAllMailboxes = useCallback((value: boolean) => {
+		setViewAllState(value);
+		localStorage.setItem(VIEW_ALL_MAILBOXES_STORAGE_KEY, value ? "1" : "0");
+	}, []);
+
+	const unified = viewAllMailboxes && mailboxes.length > 1;
+	const listMailboxId = unified ? null : selectedMailbox?.id ?? null;
+
 	return (
-		<MailboxContext.Provider value={{ selectedMailbox, setSelectedMailbox, mailboxes, isLoading }}>
+		<MailboxContext.Provider value={{ selectedMailbox, setSelectedMailbox, mailboxes, isLoading, viewAllMailboxes: unified, setViewAllMailboxes, listMailboxId }}>
 			{children}
 		</MailboxContext.Provider>
 	);

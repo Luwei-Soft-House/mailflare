@@ -71,7 +71,7 @@ export default function MessageDetailPage() {
 
 function MessageDetailContent({ messageId }: { messageId: string }) {
   const { t } = useLanguage();
-  const { selectedMailbox, mailboxes } = useSelectedMailbox();
+  const { selectedMailbox, setSelectedMailbox, mailboxes, viewAllMailboxes } = useSelectedMailbox();
   const [data, setData] = useState<MessageDetailResponse | null>(
     () => getCachedMessageDetailForDisplay(messageId) ?? null,
   );
@@ -193,6 +193,12 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
   const scheduledAt = data?.scheduledAt;
   const messageMailbox =
     mailboxes.find((mailbox) => mailbox.id === message?.mailboxId) ?? selectedMailbox;
+  // In the unified view the working mailbox follows the open email, so replying, the signature,
+  // folders and the assistant all use the mailbox that received it. The list itself does not move.
+  const followMailbox = viewAllMailboxes && messageMailbox && messageMailbox.id !== selectedMailbox?.id ? messageMailbox : null;
+  useEffect(() => {
+    if (followMailbox) setSelectedMailbox(followMailbox);
+  }, [followMailbox, setSelectedMailbox]);
   const currentAccountName =
     messageMailbox?.displayName ?? messageMailbox?.localPart;
   const headerParties = message

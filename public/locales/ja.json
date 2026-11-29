@@ -409,6 +409,8 @@
 	"account.calendar": "カレンダー",
 	"account.settings": "設定",
 	"account.inboxes": "受信トレイ（{count}）",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "その他のアカウント",
 	"account.admin": "管理",
 	"account.addAnother": "別のアカウントを追加",

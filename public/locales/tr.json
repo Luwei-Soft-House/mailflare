@@ -405,6 +405,8 @@
 	"account.calendar": "Takvim",
 	"account.settings": "Ayarlar",
 	"account.inboxes": "Gelen kutuları ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "Diğer hesaplar",
 	"account.admin": "Yönetici",
 	"account.addAnother": "Başka bir hesap ekle",

@@ -424,6 +424,8 @@
 	"account.calendar": "Календарь",
 	"account.settings": "Настройки",
 	"account.inboxes": "Ящики ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "Другие аккаунты",
 	"account.admin": "Администрирование",
 	"account.addAnother": "Добавить другой аккаунт",

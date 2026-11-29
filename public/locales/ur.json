@@ -414,6 +414,8 @@
 	"account.calendar": "کیلنڈر",
 	"account.settings": "ترتیبات",
 	"account.inboxes": "ان باکسز ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "دیگر اکاؤنٹس",
 	"account.admin": "ایڈمن",
 	"account.addAnother": "دوسرا اکاؤنٹ شامل کریں",

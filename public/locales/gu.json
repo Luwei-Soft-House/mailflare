@@ -414,6 +414,8 @@
 	"account.calendar": "કૅલેન્ડર",
 	"account.settings": "સેટિંગ્સ",
 	"account.inboxes": "ઇનબૉક્સ ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "અન્ય એકાઉન્ટ",
 	"account.admin": "એડમિન",
 	"account.addAnother": "બીજું એકાઉન્ટ ઉમેરો",

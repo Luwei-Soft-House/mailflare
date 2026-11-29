@@ -414,6 +414,8 @@
 	"account.calendar": "Kalanda",
 	"account.settings": "Saituna",
 	"account.inboxes": "Akwatunan saƙo ({count})",
+	"account.allInboxes": "All inboxes",
+	"account.allInboxesHint": "{count} inboxes in one list",
 	"account.otherAccounts": "Sauran asusu",
 	"account.admin": "Mai gudanarwa",
 	"account.addAnother": "Ƙara wani asusu",
