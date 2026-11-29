@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { RouteLoadingBarPortal } from "@/components/route-loading-bar-portal";
 import { authFetch } from "@/lib/auth/client";
-import { formatUserDate, getUserTimeZone, parseUserDateTimeLocal } from "@/lib/time/utils";
+import { formatUserDate, getUserTimeZone, parseUserDateTimeLocal, zonedDateFields } from "@/lib/time/utils";
 import { normalizeCalendarColor } from "@/lib/calendar/colors";
 import { REMINDER_MINUTE_OPTIONS } from "@/lib/calendar/reminder-utils";
 import { DEFAULT_REPEAT_DAYS, parseCalendarRepeatDays } from "@/lib/calendar/recurrence";
@@ -136,8 +136,14 @@ export default function CalendarPage() {
 
   // Week and day views open on the working day (an hour before now, from 7:00 at the latest) instead of midnight.
   useEffect(() => {
-    if (view === "month" || !gridScrollRef.current) return;
-    const hour = Math.min(7, Math.max(0, new Date().getHours() - 1));
+    if (!gridScrollRef.current) return;
+    // The month grid shares this scroller: it always starts at its first week.
+    if (view === "month") {
+      gridScrollRef.current.scrollTop = 0;
+      return;
+    }
+    // The grid is drawn in the account's time zone, so "now" is read there too, not on the device clock.
+    const hour = Math.min(7, Math.max(0, zonedDateFields(new Date(), getUserTimeZone()).getUTCHours() - 1));
     // A little above the hour line, so its label is not tucked under the sticky day header.
     gridScrollRef.current.scrollTop = Math.max(0, (hour - CALENDAR_START_HOUR) * CALENDAR_HOUR_HEIGHT - 12);
   }, [view]);

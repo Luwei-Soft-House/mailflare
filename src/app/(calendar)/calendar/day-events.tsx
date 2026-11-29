@@ -27,15 +27,24 @@ function DayEventsImpl({ day, events, currentTime, busy, activeEventId, onEdit, 
 			canResizeEnd: new Date(event.endsAt).getTime() <= nextDay.getTime(),
 		}];
 	}), [events, day, nextDay]);
+	// Short events are drawn at a readable minimum, but never over the next event's start: a block
+	// grows only into free space, so neighbours keep their text and their resize handles.
+	const heights = useMemo(() => {
+		const tops = items.map((item) => item.position.top).sort((a, b) => a - b);
+		return items.map(({ position }) => {
+			const next = tops.find((top) => top > position.top);
+			const room = next === undefined ? CALENDAR_MIN_EVENT_HEIGHT : next - position.top;
+			return Math.max(position.height, Math.min(CALENDAR_MIN_EVENT_HEIGHT, room));
+		});
+	}, [items]);
 
 	return (
 		<>
-			{items.map(({ event, position, color, range, canResizeStart, canResizeEnd }) => {
+			{items.map(({ event, position, color, range, canResizeStart, canResizeEnd }, index) => {
 				const isPastEvent = new Date(event.endsAt).getTime() <= currentTime;
 				const edges = (["start", "end"] as const).filter((edge) => edge === "start" ? canResizeStart : canResizeEnd);
 				// Keep the grab zone inside the event so it never steals clicks from neighbours.
-				// Short events are drawn at a readable minimum and lay title and time on one line.
-				const height = Math.max(position.height, CALENDAR_MIN_EVENT_HEIGHT);
+				const height = heights[index];
 				const compact = height < 40;
 				const handleHeight = Math.max(4, Math.min(10, height / 3));
 				return (
