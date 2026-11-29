@@ -79,9 +79,11 @@ export function MailboxProvider({ children }: { children: ReactNode }) {
 			.then((items) => {
 				if (cancelled || sessionToken !== getClientSessionToken()) return;
 				setMailboxes(items);
-				setViewAllState(resolveViewAllMailboxes(localStorage.getItem(VIEW_ALL_MAILBOXES_STORAGE_KEY), items.length));
+				const unified = resolveViewAllMailboxes(localStorage.getItem(VIEW_ALL_MAILBOXES_STORAGE_KEY), items.length);
+				setViewAllState(unified);
 
-				const storedId = localStorage.getItem(SELECTED_MAILBOX_STORAGE_KEY);
+				// The unified view starts from the person's own mailbox; the stored one is only the last email read.
+				const storedId = unified ? null : localStorage.getItem(SELECTED_MAILBOX_STORAGE_KEY);
 				if (storedId) {
 					const found = items.find((mb) => mb.id === storedId);
 					if (found) {

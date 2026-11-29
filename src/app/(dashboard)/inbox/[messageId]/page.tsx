@@ -3,7 +3,7 @@ import { confirmDestructive } from "@/components/ui/confirm-dialog";
 
 import { authFetch } from "@/lib/auth/client";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, Cloud, ExternalLink } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { formatUserDate } from "@/lib/time/utils";
@@ -195,10 +195,24 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
     mailboxes.find((mailbox) => mailbox.id === message?.mailboxId) ?? selectedMailbox;
   // In the unified view the working mailbox follows the open email, so replying, the signature,
   // folders and the assistant all use the mailbox that received it. The list itself does not move.
+  // Closing the email hands the working mailbox back to the person's own, so a new email from the
+  // list does not leave from whichever mailbox was read last.
   const followMailbox = viewAllMailboxes && messageMailbox && messageMailbox.id !== selectedMailbox?.id ? messageMailbox : null;
   useEffect(() => {
     if (followMailbox) setSelectedMailbox(followMailbox);
   }, [followMailbox, setSelectedMailbox]);
+  // Read at close time only: the mailbox list object changes whenever the working mailbox does.
+  const mailboxesRef = useRef(mailboxes);
+  useEffect(() => {
+    mailboxesRef.current = mailboxes;
+  }, [mailboxes]);
+  useEffect(() => {
+    if (!viewAllMailboxes) return;
+    return () => {
+      const own = mailboxesRef.current.find((mailbox) => mailbox.isPrimary) ?? mailboxesRef.current[0];
+      if (own) setSelectedMailbox(own);
+    };
+  }, [viewAllMailboxes, setSelectedMailbox]);
   const currentAccountName =
     messageMailbox?.displayName ?? messageMailbox?.localPart;
   const headerParties = message
