@@ -37,4 +37,8 @@ Secrets do GitHub Actions:
 
 ## Identidade visual
 
-`src/app/luwei-theme.css` remapeia a paleta do Tailwind para os tokens Flow OS (`--flow-*`, mesma fonte de `luwei-flow/src/styles/flowos-tokens.css`) em claro e escuro, aplica o degradê da marca na ação primária e usa Geist + Bricolage Grotesque. Ícones e nome padrão: Luwei Mail. Idioma padrão: pt-BR.
+`src/app/luwei-theme.css` remapeia a paleta do Tailwind para os tokens Flow OS (`--flow-*`, mesma fonte de `luwei-flow/src/styles/flowos-tokens.css`) em claro e escuro, aplica o degradê da marca na ação primária e usa Geist + Bricolage Grotesque. Nome padrão: Luwei Mail. Idioma padrão: pt-BR.
+
+### Logo
+
+Fonte: `public/brand/luwei-mail.svg`. O "L" da Luwei forma o lado esquerdo e a base de um envelope, e a dobra do envelope fecha um "M" de Mail, sobre o degradê da marca (`#8b3dff` → `#ff2e7e` → `#ff6a3d`). Os PNGs `public/icon-48.png`, `icon-96.png` (favicon do app, menu, login e notificações), `icon-192.png` e `icon-512.png` (PWA e iOS) e o `public/favicon.ico` (16/32/48) são exportados desse SVG. Para trocar, edite o SVG e exporte de novo os mesmos tamanhos, com fundo transparente fora dos cantos arredondados.
