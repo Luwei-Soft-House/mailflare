@@ -520,7 +520,8 @@ export function MessageFolderPage({
 	const permanentDeleteFolder = !config.folderId && supportsPermanentDelete(config.folder) ? config.folder : null;
 	async function emptyFolder() {
 		// The unified view empties the folder in every mailbox the list shows.
-		const targets = listMailboxId ? [listMailboxId] : mailboxes.map((mailbox) => mailbox.id);
+		// Only mailboxes the person manages: a delegated mailbox without full access cannot be emptied.
+		const targets = listMailboxId ? [listMailboxId] : mailboxes.filter((mailbox) => !mailbox.permission || mailbox.permission === "full_access").map((mailbox) => mailbox.id);
 		if (!permanentDeleteFolder || !targets.length) return;
 		if (!await confirmDestructive(getEmptyFolderConfirmText(permanentDeleteFolder, titleTotal, t))) return;
 		setEmptyingFolder(true);

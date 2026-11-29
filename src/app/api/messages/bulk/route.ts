@@ -66,6 +66,7 @@ export async function POST(request: Request) {
 	const read = getReadValueForBulkAction(payload.action);
 	const db = getDb(env);
 	let folderId: string | null | undefined;
+	let folderMailboxId: string | null = null;
 
 	if (payload.action === "folder") {
 		if (!payload.folderId) {
@@ -84,6 +85,7 @@ export async function POST(request: Request) {
 			return NextResponse.json({ error: "Folder not found" }, { status: 404 });
 		}
 		folderId = folder.id;
+		folderMailboxId = folder.mailboxId;
 	} else if (payload.action === "spam" || payload.action === "trash" || payload.action === "inbox" || payload.action === "archive") {
 		folderId = null;
 	}
@@ -106,8 +108,15 @@ export async function POST(request: Request) {
 	))));
 	const allowedMessageIds: string[] = [];
 
+	let otherMailbox = 0;
 	for (const message of selectedMessages) {
 		if (!message.mailboxId) continue;
+		// A custom folder belongs to one mailbox: mail from another mailbox (the unified view mixes them)
+		// would leave its own mailbox's views and appear in no listing at all.
+		if (folderMailboxId && message.mailboxId !== folderMailboxId) {
+			otherMailbox += 1;
+			continue;
+		}
 		const access = accessByMailbox.get(message.mailboxId);
 		const canUpdate = payload.action === "read" || payload.action === "unread" ? access?.canRead : access?.canManage;
 		if (!canUpdate) continue;
@@ -115,6 +124,7 @@ export async function POST(request: Request) {
 	}
 
 	if (allowedMessageIds.length === 0) {
+		if (otherMailbox > 0) return NextResponse.json({ error: "A folder only holds mail of its own mailbox" }, { status: 400 });
 		return NextResponse.json({ error: "No accessible messages" }, { status: 404 });
 	}
 	const allowedIds = new Set(allowedMessageIds);

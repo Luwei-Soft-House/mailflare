@@ -36,6 +36,8 @@ export function clearMailboxClientState() {
 	clearMailboxesCache();
 	if (typeof window !== "undefined") {
 		localStorage.removeItem(SELECTED_MAILBOX_STORAGE_KEY);
+		// The view preference belongs to the account that chose it.
+		localStorage.removeItem(VIEW_ALL_MAILBOXES_STORAGE_KEY);
 	}
 }
 

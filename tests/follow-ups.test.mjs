@@ -79,10 +79,11 @@ test("a due reminder without a reply surfaces in the inbox list", async (t) => {
 
 	await service.runFollowUpReminders(env, new Date());
 	assert.equal(status("sent-1"), "due");
-	const due = await service.listDueFollowUps(env, "u1");
+	const due = await service.listDueFollowUps(env, "u1", ["mb1"]);
 	assert.deepEqual(due.map((item) => item.messageId), ["sent-1"]);
 	assert.equal(due[0].subject, "Offer");
 	assert.deepEqual(await service.listDueFollowUps(env, "u1", "mb-other"), []);
+	assert.deepEqual(await service.listDueFollowUps(env, "u1", []), [], "no readable mailbox, no reminders (the unified view passes only mailboxes still accessible)");
 });
 
 test("a reply closes the reminder, both before and after it came due", async (t) => {
@@ -99,7 +100,7 @@ test("a reply closes the reminder, both before and after it came due", async (t)
 	assert.equal(status("late"), "due");
 
 	addMessage("reply-b", { direction: "inbound", threadId: "thread-b" });
-	assert.deepEqual(await service.listDueFollowUps(env, "u1"), []);
+	assert.deepEqual(await service.listDueFollowUps(env, "u1", ["mb1"]), []);
 	assert.equal(status("late"), "replied");
 	assert.equal((await service.getMessageFollowUp(env, "u1", "late")).status, "replied");
 });
@@ -125,6 +126,6 @@ test("without migration 0071 reminders are absent instead of failing", async (t)
 	t.after(() => database.db.close());
 	const env = { DB: database };
 	await service.runFollowUpReminders(env, new Date());
-	assert.deepEqual(await service.listDueFollowUps(env, "u1"), []);
+	assert.deepEqual(await service.listDueFollowUps(env, "u1", ["mb1"]), []);
 	assert.equal(await service.getMessageFollowUp(env, "u1", "m1"), null);
 });
