@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { RouteLoadingBarPortal } from "@/components/route-loading-bar-portal";
 import { authFetch } from "@/lib/auth/client";
-import { formatUserDate, getUserTimeZone, parseUserDateTimeLocal } from "@/lib/time/utils";
+import { formatUserDate, getUserTimeZone, parseUserDateTimeLocal, zonedDateFields } from "@/lib/time/utils";
 import { normalizeCalendarColor } from "@/lib/calendar/colors";
 import { REMINDER_MINUTE_OPTIONS } from "@/lib/calendar/reminder-utils";
 import { DEFAULT_REPEAT_DAYS, parseCalendarRepeatDays } from "@/lib/calendar/recurrence";
@@ -70,6 +70,7 @@ export default function CalendarPage() {
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [subscribeOpen, setSubscribeOpen] = useState(false);
   const [googleOpen, setGoogleOpen] = useState(false);
+  const gridScrollRef = useRef<HTMLDivElement>(null);
   const [pickerMonth, setPickerMonth] = useState(() => new Date());
   const monthPickerRef = useRef<HTMLDivElement | null>(null);
   const monthPickerPopupRef = useRef<HTMLDivElement | null>(null);
@@ -132,6 +133,20 @@ export default function CalendarPage() {
     const interval = window.setInterval(() => setCurrentTime(Date.now()), 60_000);
     return () => window.clearInterval(interval);
   }, []);
+
+  // Week and day views open on the working day (an hour before now, from 7:00 at the latest) instead of midnight.
+  useEffect(() => {
+    if (!gridScrollRef.current) return;
+    // The month grid shares this scroller: it always starts at its first week.
+    if (view === "month") {
+      gridScrollRef.current.scrollTop = 0;
+      return;
+    }
+    // The grid is drawn in the account's time zone, so "now" is read there too, not on the device clock.
+    const hour = Math.min(7, Math.max(0, zonedDateFields(new Date(), getUserTimeZone()).getUTCHours() - 1));
+    // A little above the hour line, so its label is not tucked under the sticky day header.
+    gridScrollRef.current.scrollTop = Math.max(0, (hour - CALENDAR_START_HOUR) * CALENDAR_HOUR_HEIGHT - 12);
+  }, [view]);
 
   // Events also change elsewhere (Google Calendar sync, other devices): reload when the tab comes back.
   useEffect(() => {
@@ -512,7 +527,7 @@ export default function CalendarPage() {
       <UpcomingSidebar events={events} onSelect={editEvent} />
 
       <section aria-busy={loading} className="min-h-0 min-w-0 flex-1 rounded-t-3xl bg-white flex flex-col overflow-hidden">
-        <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain">
+        <div ref={gridScrollRef} className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain">
           {view === "month" ? (
             <MonthGrid month={visibleDate} today={today} events={events} currentTime={currentTime}
               onSelectDay={(day) => openNewEvent(day)} onOpenDay={(day) => { setVisibleDate(day); setView("day"); }} onEdit={onEditEvent} />
@@ -532,7 +547,7 @@ export default function CalendarPage() {
           <div className="grid" style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`, height: (CALENDAR_END_HOUR - CALENDAR_START_HOUR) * CALENDAR_HOUR_HEIGHT }}>
             <div className="relative">
               {Array.from({ length: CALENDAR_END_HOUR - CALENDAR_START_HOUR }, (_, index) => (
-                <span key={index} className={`absolute right-3 text-xs text-neutral-700 ${index === 0 ? "" : "-translate-y-1/2"}`} style={{ top: index * CALENDAR_HOUR_HEIGHT }}>{index % 2 == 0 ? null : formatHour(CALENDAR_START_HOUR + index)}</span>
+                <span key={index} className="absolute right-3 -translate-y-1/2 text-[11px] tabular-nums text-neutral-500" style={{ top: index * CALENDAR_HOUR_HEIGHT }}>{index === 0 ? null : formatHour(CALENDAR_START_HOUR + index)}</span>
               ))}
             </div>
             {days.map((day) => (
@@ -551,7 +566,7 @@ export default function CalendarPage() {
                   if (draggedEvent) void moveEvent(draggedEvent, day, event.clientY - event.currentTarget.getBoundingClientRect().top - dragOffsetPixels.current);
                 }}
                 style={{ backgroundImage: "linear-gradient(to bottom, transparent calc(100% - 1px), var(--color-neutral-100) calc(100% - 1px))", backgroundSize: `100% ${CALENDAR_HOUR_HEIGHT}px` }}>
-                <button type="button" aria-label={t("calendar.addEventOn", { date: formatUserDate(day, { dateStyle: "short" }) })} onClick={(event) => openNewEvent(day, dropStartForPosition(day, event.nativeEvent.offsetY))} className="absolute inset-0 z-0 cursor-crosshair" />
+                <button type="button" aria-label={t("calendar.addEventOn", { date: formatUserDate(day, { dateStyle: "short" }) })} onClick={(event) => openNewEvent(day, dropStartForPosition(day, event.nativeEvent.offsetY))} className="absolute inset-0 z-0 cursor-crosshair outline-none focus-visible:bg-blue-500/5" />
                 <DayEvents day={day} events={events} currentTime={currentTime} busy={busy} activeEventId={activeEventId}
                   onEdit={onEditEvent} onDragStart={onEventDragStart} onDragEnd={onEventDragEnd}
                   onResizeStart={onResizeStart} onResizeMove={onResizeMove} onResizeEnd={onResizeEnd} onResizeCancel={onResizeCancel} />

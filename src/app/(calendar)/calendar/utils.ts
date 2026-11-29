@@ -7,7 +7,10 @@ import { dateFromZonedFields, formatUserDate, getDisplayLocale, formatUserDateTi
 
 export const CALENDAR_START_HOUR = 0;
 export const CALENDAR_END_HOUR = 24;
-export const CALENDAR_HOUR_HEIGHT = 36;
+/** Pixels per hour in the week and day grids: tall enough for a 15-minute event to carry its title. */
+export const CALENDAR_HOUR_HEIGHT = 52;
+/** Shortest an event is drawn, so its title stays readable however brief it is. */
+export const CALENDAR_MIN_EVENT_HEIGHT = 22;
 export const UPCOMING_BATCH_SIZE = 14;
 export const WEEKDAY_OPTIONS = [
   { value: 0, label: "Sun" }, { value: 1, label: "Mon" }, { value: 2, label: "Tue" },
