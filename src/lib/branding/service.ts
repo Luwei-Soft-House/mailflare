@@ -6,6 +6,8 @@ import { getLicenseEntitlements } from "@/lib/licenses/service";
 
 export const APP_SETTINGS_ID = "default";
 export const DEFAULT_APP_NAME = "Luwei Mail";
+/** The name the original migrations seed into app_settings: it means "never customised", not a chosen name. */
+const SEEDED_APP_NAME = "Mailflare";
 export const BRANDING_ICON_KEY = "branding/app-icon";
 
 export async function getBranding(env: CloudflareEnv): Promise<Branding> {
@@ -21,7 +23,7 @@ export async function getBranding(env: CloudflareEnv): Promise<Branding> {
 			.where(eq(appSettings.id, APP_SETTINGS_ID))
 			.limit(1);
 		return {
-			appName: settings?.appName || DEFAULT_APP_NAME,
+			appName: settings?.appName && settings.appName !== SEEDED_APP_NAME ? settings.appName : DEFAULT_APP_NAME,
 			hasCustomIcon: !!settings?.iconKey,
 			canCustomizeBranding: true,
 		};
