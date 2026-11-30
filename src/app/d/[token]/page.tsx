@@ -45,7 +45,8 @@ export default function PublicDrivePage({ params }: { params: Promise<{ token: s
 				{isFile && <a href={publicContentUrl(token, item.id, true)} className="ml-auto inline-flex items-center gap-2 rounded-full bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"><Download size={16} />{t("drive.download")}</a>}
 			</nav>
 			{isFile ? (
-				<div className="min-h-[70vh] flex-1 rounded-2xl bg-[#202124] p-3"><DrivePreviewBody src={publicContentUrl(token, item.id)} downloadHref={publicContentUrl(token, item.id, true)} contentType={item.contentType} name={item.name} /></div>
+				// The preview fills an absolute box: an iframe's percentage height needs a definite parent, which a min-height alone is not.
+				<div className="relative min-h-[70vh] flex-1 rounded-2xl bg-[#202124]"><div className="absolute inset-3"><DrivePreviewBody src={publicContentUrl(token, item.id)} downloadHref={publicContentUrl(token, item.id, true)} contentType={item.contentType} name={item.name} /></div></div>
 			) : (
 				<div className="rounded-2xl bg-white p-2">
 					{items.length === 0 ? <p className="p-10 text-center text-sm text-neutral-500">{t("drive.empty")}</p> : sortDriveItems(items, "name", true).map((entry) => <PublicRow key={entry.id} entry={entry} token={token} onOpen={setItemId} />)}
