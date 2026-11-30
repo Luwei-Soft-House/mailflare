@@ -38,6 +38,9 @@ let tray = null;
 let quitting = false;
 let manualUpdateCheck = false;
 let updateReady = false;
+/** Endereço que falhou ao carregar, enquanto a tela "sem conexão" está aberta. */
+let offlineTarget = null;
+let offlineTimer = null;
 
 if (!app.requestSingleInstanceLock()) {
 	app.quit();
@@ -114,15 +117,38 @@ function createWindow() {
 	webContents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
 		// -3 = navegação abortada (troca de rota), não é falha de rede.
 		if (!isMainFrame || code === -3 || !isAppUrl(url, APP_ORIGIN)) return;
-		void mainWindow?.loadFile(path.join(__dirname, "offline.html"), {
-			query: { url, erro: `${description} (${code})` },
-		});
+		showOffline(url, `${description} (${code})`);
+	});
+	// A tela offline pede nova tentativa mudando o hash; o destino nunca vem dela.
+	webContents.on("did-navigate-in-page", (_event, url) => {
+		if (offlineTarget && url.startsWith("file:") && url.includes("#tentar-")) retryOffline();
+	});
+	webContents.on("did-navigate", (_event, url) => {
+		if (isAppUrl(url, APP_ORIGIN)) clearOffline();
 	});
 
 	webContents.on("page-title-updated", () => void refreshBadge());
 	webContents.on("context-menu", (_event, params) => buildContextMenu(params).popup({ window: mainWindow ?? undefined }));
 
 	void mainWindow.loadURL(START_URL);
+}
+
+function showOffline(url, detail) {
+	offlineTarget = url;
+	void mainWindow?.loadFile(path.join(__dirname, "offline.html"), { query: { erro: detail } });
+	clearInterval(offlineTimer);
+	offlineTimer = setInterval(retryOffline, 15_000);
+}
+
+function retryOffline() {
+	if (!offlineTarget || !mainWindow || mainWindow.isDestroyed()) return;
+	void mainWindow.loadURL(isAppUrl(offlineTarget, APP_ORIGIN) ? offlineTarget : START_URL);
+}
+
+function clearOffline() {
+	offlineTarget = null;
+	clearInterval(offlineTimer);
+	offlineTimer = null;
 }
 
 function showWindow() {

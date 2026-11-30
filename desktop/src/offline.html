@@ -25,14 +25,13 @@
 		<small id="detail"></small>
 	</main>
 	<script>
-		const params = new URLSearchParams(location.search);
-		const target = params.get("url");
-		const detail = params.get("erro");
+		// A página não navega sozinha: pede nova tentativa ao app (hash), que só
+		// recarrega o endereço do servidor que falhou.
+		const detail = new URLSearchParams(location.search).get("erro");
 		if (detail) document.getElementById("detail").textContent = detail;
-		function retry() { if (target) location.replace(target); }
+		function retry() { location.hash = "tentar-" + Date.now(); }
 		document.getElementById("retry").addEventListener("click", retry);
 		window.addEventListener("online", retry);
-		setInterval(() => { if (navigator.onLine) retry(); }, 15000);
 	</script>
 </body>
 </html>
