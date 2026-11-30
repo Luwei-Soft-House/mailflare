@@ -102,6 +102,10 @@ jobs:
             os: ubuntu-latest
             alvo: --linux
             assinatura: LINUX
+    # Publicação usa o Environment protegido "desktop-release" (revisor obrigatório,
+    # restrito a main/tags desktop-v*), onde ficam os certificados. Builds de PR
+    # não usam environment e, portanto, não alcançam esses secrets.
+    environment: ${{ needs.verificar.outputs.publicar == 'true' && 'desktop-release' || '' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
