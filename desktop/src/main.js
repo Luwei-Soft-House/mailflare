@@ -1,8 +1,6 @@
-"use strict";
-
-const path = require("node:path");
-const fs = require("node:fs");
-const {
+import path from "node:path";
+import fs from "node:fs";
+import {
 	app,
 	BrowserWindow,
 	Menu,
@@ -13,16 +11,19 @@ const {
 	session,
 	shell,
 	screen,
-} = require("electron");
-const { autoUpdater } = require("electron-updater");
-const {
+} from "electron";
+import electronUpdater from "electron-updater";
+import {
 	resolveAppUrl,
 	isAppUrl,
 	isExternalOpenable,
 	readInboxUnread,
 	isAllowedPermission,
 	sanitizeBounds,
-} = require("./utils");
+} from "./utils.js";
+
+const { autoUpdater } = electronUpdater;
+const __dirname = import.meta.dirname;
 
 const APP_ORIGIN = resolveAppUrl(process.env.LUWEI_MAIL_URL);
 const START_URL = `${APP_ORIGIN}/inbox`;

@@ -1,8 +1,6 @@
-"use strict";
-
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const {
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
 	DEFAULT_APP_URL,
 	resolveAppUrl,
 	isAppUrl,
@@ -10,7 +8,7 @@ const {
 	readInboxUnread,
 	isAllowedPermission,
 	sanitizeBounds,
-} = require("../src/utils");
+} from "../src/utils.js";
 
 test("resolveAppUrl usa produção por padrão e exige https", () => {
 	assert.equal(resolveAppUrl(undefined), DEFAULT_APP_URL);

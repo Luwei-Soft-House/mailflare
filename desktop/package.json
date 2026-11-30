@@ -105,5 +105,6 @@
 			"syncDesktopName": true
 		}
 	},
-	"desktopName": "luwei-mail.desktop"
+	"desktopName": "luwei-mail.desktop",
+	"type": "module"
 }
