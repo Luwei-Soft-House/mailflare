@@ -25,7 +25,8 @@ permissions:
 
 concurrency:
   group: desktop-${{ github.ref }}
-  cancel-in-progress: false
+  # Em PR, um push novo substitui o anterior; tags e execuções manuais sempre terminam.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
