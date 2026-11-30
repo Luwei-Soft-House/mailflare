@@ -61,3 +61,9 @@ export function sanitizeBounds(saved, displays) {
 	return visible ? { x, y, width, height } : { width, height };
 }
 
+
+/** Instalador do macOS publicado na Release da versão (workflow App desktop). */
+export function macDownloadUrl(version) {
+	const safe = String(version).replace(/[^0-9A-Za-z.+-]/g, "");
+	return `https://github.com/Luwei-Soft-House/mailflare/releases/download/desktop-v${safe}/Luwei-Mail-${safe}-mac-universal.dmg`;
+}

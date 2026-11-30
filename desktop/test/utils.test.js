@@ -6,6 +6,7 @@ import {
 	isAppUrl,
 	isExternalOpenable,
 	readInboxUnread,
+	macDownloadUrl,
 	isAllowedPermission,
 	sanitizeBounds,
 } from "../src/utils.js";
@@ -53,4 +54,12 @@ test("sanitizeBounds descarta posições fora da tela", () => {
 	assert.deepEqual(sanitizeBounds({ x: 5000, y: 100, width: 1200, height: 800 }, displays), { width: 1200, height: 800 });
 	assert.equal(sanitizeBounds({ width: 10, height: 10 }, displays), null);
 	assert.equal(sanitizeBounds(null, displays), null);
+});
+
+test("macDownloadUrl aponta para o .dmg da Release da versão", () => {
+	assert.equal(
+		macDownloadUrl("1.0.1"),
+		"https://github.com/Luwei-Soft-House/mailflare/releases/download/desktop-v1.0.1/Luwei-Mail-1.0.1-mac-universal.dmg",
+	);
+	assert.equal(macDownloadUrl("1.0.1/../x?y"), macDownloadUrl("1.0.1..xy"));
 });
