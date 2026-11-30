@@ -18,6 +18,7 @@ import {
 	isAppUrl,
 	isExternalOpenable,
 	readInboxUnread,
+	macDownloadUrl,
 	isAllowedPermission,
 	sanitizeBounds,
 } from "./utils.js";
@@ -336,8 +337,10 @@ function quit() {
 // ---------------------------------------------------------------- atualização automática
 
 function configureUpdater() {
-	autoUpdater.autoDownload = true;
-	autoUpdater.autoInstallOnAppQuit = true;
+	// macOS só aceita instalar sozinho app assinado pela Apple. Sem assinatura, o app
+	// avisa da versão nova e um botão baixa o instalador; Windows e Linux instalam sozinhos.
+	autoUpdater.autoDownload = !IS_MAC;
+	autoUpdater.autoInstallOnAppQuit = !IS_MAC;
 	autoUpdater.logger = console;
 
 	autoUpdater.on("update-not-available", () => {
@@ -346,6 +349,11 @@ function configureUpdater() {
 		void dialog.showMessageBox({ type: "info", message: "Você já está na versão mais recente.", detail: `Luwei Mail ${app.getVersion()}` });
 	});
 	autoUpdater.on("update-available", (info) => {
+		if (IS_MAC) {
+			manualUpdateCheck = false;
+			void offerMacDownload(info.version);
+			return;
+		}
 		if (!manualUpdateCheck) return;
 		manualUpdateCheck = false;
 		void dialog.showMessageBox({ type: "info", message: `Baixando a versão ${info.version}…`, detail: "Avisaremos quando estiver pronta." });
@@ -372,6 +380,22 @@ function configureUpdater() {
 			autoUpdater.quitAndInstall();
 		}
 	});
+}
+
+let offeredMacVersion = null;
+
+async function offerMacDownload(version) {
+	if (offeredMacVersion === version) return; // um aviso por versão a cada abertura do app
+	offeredMacVersion = version;
+	const { response } = await dialog.showMessageBox({
+		type: "info",
+		buttons: ["Baixar atualização", "Depois"],
+		defaultId: 0,
+		cancelId: 1,
+		message: `Nova versão do Luwei Mail (${version}) disponível`,
+		detail: "Clique em Baixar, abra o arquivo baixado e arraste o Luwei Mail para Aplicativos, substituindo o atual.",
+	});
+	if (response === 0) void shell.openExternal(macDownloadUrl(version));
 }
 
 function checkForUpdates(manual = false) {

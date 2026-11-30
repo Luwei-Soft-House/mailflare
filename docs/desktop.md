@@ -37,7 +37,7 @@ Só é preciso nova versão do app quando muda algo em `desktop/` (casca, ícone
 
 | Sistema | Arquivo | Atualiza sozinho |
 | --- | --- | --- |
-| macOS (Intel e Apple Silicon) | `Luwei-Mail-<versão>-mac-universal.dmg` | só com app assinado (ver abaixo) |
+| macOS (Intel e Apple Silicon) | `Luwei-Mail-<versão>-mac-universal.dmg` | avisa e baixa com um clique; a pessoa arrasta para Aplicativos (instalação silenciosa só com app assinado) |
 | Windows (x64 e ARM) | `Luwei-Mail-<versão>-win-<arch>.exe` | sim |
 | Linux | `.AppImage` (x64/arm64) | sim |
 | Linux Debian/Ubuntu | `.deb` (x64/arm64) | não — reinstale o `.deb` novo, ou use o AppImage |
