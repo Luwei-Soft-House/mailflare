@@ -41,4 +41,4 @@ Secrets do GitHub Actions:
 
 ### Logo
 
-Fonte: `public/brand/luwei-mail.svg`. Um envelope branco cuja dobra desce até um nó de circuito, o mesmo traço da nuvem de circuitos da Luwei, sobre o degradê da marca (`#8b3dff` → `#ff2e7e` → `#ff6a3d`). Os PNGs `public/icon-48.png`, `icon-96.png` (favicon do app, menu, login e notificações), `icon-192.png` e `icon-512.png` (PWA e iOS) e o `public/favicon.ico` (16/32/48) são exportados desse SVG. Para trocar, edite o SVG e exporte de novo os mesmos tamanhos, com fundo transparente fora dos cantos arredondados.
+Fonte: `public/brand/luwei-mail.svg`. A nuvem da Luwei em forma de balão de conversa, com a dobra de um envelope dentro e os circuitos com nós saindo à direita (o traço da nuvem oficial), em branco sobre o degradê da marca (`#5b1fa6` → `#e0186e` → `#ff7a1a`, as cores da nuvem oficial). Os PNGs `public/icon-48.png`, `icon-96.png` (favicon do app, menu, login e notificações), `icon-192.png` e `icon-512.png` (PWA e iOS) e o `public/favicon.ico` (16/32/48) são exportados desse SVG. Para trocar, edite o SVG e exporte de novo os mesmos tamanhos, com fundo transparente fora dos cantos arredondados.
