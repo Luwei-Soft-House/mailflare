@@ -47,6 +47,7 @@ Só é preciso nova versão do app quando muda algo em `desktop/` (casca, ícone
 Sem certificados o build funciona, mas:
 
 - **macOS:** o primeiro uso exige clicar com o botão direito → Abrir (Gatekeeper), e a **atualização automática não funciona** em app sem assinatura Developer ID (exigência do Squirrel.Mac). Para ligar, cadastre os secrets `MAC_CSC_LINK` (certificado Developer ID Application .p12 em base64), `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` e `APPLE_TEAM_ID`; o workflow assina e notariza automaticamente.
+- **Segurança dos secrets:** o workflow só entrega os secrets de assinatura ao build quando vai publicar (tag `desktop-v*` ou execução manual em `main`, sempre num commit já mergeado em `main`); builds de PR rodam sem secret nenhum. Como um PR pode alterar o próprio workflow, antes de cadastrar certificados crie um *Environment* protegido (ex.: `desktop-release`, com revisores obrigatórios e restrito a `main`/tags `desktop-v*`) e guarde os secrets nele, não no repositório.
 - **Windows:** o SmartScreen mostra "editor desconhecido" até haver certificado. Secrets opcionais: `WIN_CSC_LINK` e `WIN_CSC_KEY_PASSWORD`.
 
 ## Desenvolvimento
