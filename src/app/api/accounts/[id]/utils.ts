@@ -1,6 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import type { getDb } from "@/db";
-import { mailboxes, users } from "@/db/schema";
+import { domains, mailboxes, users } from "@/db/schema";
+import { renamedMailboxSignature } from "@/lib/branding/signature-templates";
 import { hasPasswordHash, hashPassword } from "@/lib/auth/password";
 import { bumpSecurityVersion } from "@/lib/auth/webauthn/grants";
 
@@ -98,6 +99,16 @@ export async function updateAccountCredentials(
 		await bumpSecurityVersion(db, id);
 	}
 
+	// Signatures still exactly as generated follow the new name, as on a profile rename.
+	const personal = await db
+		.select({ id: mailboxes.id, localPart: mailboxes.localPart, displayName: mailboxes.displayName, signature: mailboxes.signature, hostname: domains.hostname })
+		.from(mailboxes)
+		.innerJoin(domains, eq(mailboxes.domainId, domains.id))
+		.where(and(eq(mailboxes.userId, id), eq(mailboxes.type, "personal")));
+	for (const mailbox of personal) {
+		const signature = renamedMailboxSignature(mailbox.hostname, mailbox, input.name);
+		if (signature) await db.update(mailboxes).set({ signature }).where(and(eq(mailboxes.id, mailbox.id), eq(mailboxes.signature, mailbox.signature!)));
+	}
 	await db
 		.update(mailboxes)
 		.set({ displayName: input.name })

@@ -171,3 +171,17 @@ export function renderSignature(id: SignatureTemplateId, fields: SignatureFields
 	const template = SIGNATURE_TEMPLATES.find((item) => item.id === id) ?? SIGNATURE_TEMPLATES[0]!;
 	return template.render(fields);
 }
+
+/**
+ * A nova assinatura quando a caixa muda de nome: só se a atual ainda é exatamente a gerada
+ * para o nome anterior. Uma assinatura editada é da pessoa e fica como está (`undefined`).
+ */
+export function renamedMailboxSignature(
+	hostname: string | null | undefined,
+	mailbox: { localPart: string; displayName?: string | null; signature?: string | null },
+	newName: string,
+): string | undefined {
+	const automatic = automaticMailboxSignature(hostname, mailbox);
+	if (automatic === null || mailbox.signature !== automatic) return undefined;
+	return automaticMailboxSignature(hostname, { localPart: mailbox.localPart, displayName: newName }) ?? undefined;
+}

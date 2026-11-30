@@ -43,3 +43,13 @@ test("each company domain gets its model; other domains get none", async () => {
 	const consmed = automaticMailboxSignature("redeconsmed.com.br", { localPart: "ana", displayName: "  " });
 	assert.equal(consmed, renderSignature("consmed", { nome: "ana", email: "ana@redeconsmed.com.br" }), "no name: the address' user part");
 });
+
+test("a rename refreshes only an untouched automatic signature", async () => {
+	const { automaticMailboxSignature, renamedMailboxSignature } = await import("../src/lib/branding/signature-templates.ts");
+	const box = { localPart: "erio", displayName: "erio" };
+	const generated = automaticMailboxSignature("luweidev.com.br", box);
+	assert.equal(renamedMailboxSignature("luweidev.com.br", { ...box, signature: generated }, "Érico Silva"), automaticMailboxSignature("luweidev.com.br", { localPart: "erio", displayName: "Érico Silva" }));
+	assert.equal(renamedMailboxSignature("luweidev.com.br", { ...box, signature: generated.replace("erio</td>", "erio — Comercial</td>") }, "Érico Silva"), undefined, "edited");
+	assert.equal(renamedMailboxSignature("luweidev.com.br", { ...box, signature: null }, "Érico Silva"), undefined, "none");
+	assert.equal(renamedMailboxSignature("nrplay.com.br", { ...box, signature: "x" }, "Érico Silva"), undefined, "no company");
+});
