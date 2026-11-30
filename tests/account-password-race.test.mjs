@@ -18,9 +18,11 @@ function setup({ concurrent = "", passwordHash = "$2b$12$old" } = {}) {
 	sqlite?.close();
 	sqlite = installSqlite("accountPasswordRace", {
 		schema: `CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, name TEXT NOT NULL, password_hash TEXT NOT NULL, disabled INTEGER NOT NULL DEFAULT 0, security_version INTEGER NOT NULL DEFAULT 0, totp_enabled INTEGER NOT NULL DEFAULT 0, require_second_factor INTEGER NOT NULL DEFAULT 0);
-			CREATE TABLE mailboxes (user_id TEXT NOT NULL, type TEXT NOT NULL, display_name TEXT);
+			CREATE TABLE domains (id TEXT PRIMARY KEY, hostname TEXT NOT NULL);
+			CREATE TABLE mailboxes (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, domain_id TEXT NOT NULL, local_part TEXT NOT NULL, type TEXT NOT NULL, display_name TEXT, signature TEXT);
 			INSERT INTO users VALUES ('target','old@example.test','Old Name','${passwordHash}',0,4,0,1);
-			INSERT INTO mailboxes VALUES ('target','personal','Old Name');`,
+			INSERT INTO domains VALUES ('dom','example.test');
+			INSERT INTO mailboxes VALUES ('mbx','target','dom','old','personal','Old Name',NULL);`,
 		beforeQuery: concurrentPasswordWrite(concurrent),
 	});
 }
@@ -76,4 +78,21 @@ test("a passkey-only account is rejected before the write", async () => {
 	setup({ passwordHash: "!passkey-only" });
 	await assert.rejects(update(globalThis.accountPasswordRace.db), (error) => error instanceof PasskeyOnlyPasswordError);
 	assert.equal(row().password_hash, "!passkey-only");
+});
+
+test("an administrator rename refreshes an untouched automatic signature and keeps an edited one", async () => {
+	const { automaticMailboxSignature } = await import("../src/lib/branding/signature-templates.ts");
+	setup();
+	const generated = automaticMailboxSignature("luweidev.com.br", { localPart: "old", displayName: "Old Name" });
+	sqlite.exec("UPDATE domains SET hostname='luweidev.com.br'");
+	sqlite.prepare("UPDATE mailboxes SET signature=?").run(generated);
+	await update(globalThis.accountPasswordRace.db);
+	const signature = () => sqlite.prepare("SELECT signature FROM mailboxes WHERE id='mbx'").get().signature;
+	assert.equal(signature(), automaticMailboxSignature("luweidev.com.br", { localPart: "old", displayName: "New Name" }));
+
+	setup();
+	sqlite.exec("UPDATE domains SET hostname='luweidev.com.br'");
+	sqlite.prepare("UPDATE mailboxes SET signature=?").run("Minha assinatura");
+	await update(globalThis.accountPasswordRace.db);
+	assert.equal(signature(), "Minha assinatura");
 });

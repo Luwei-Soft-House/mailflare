@@ -31,3 +31,25 @@ test("the mailbox domain picks the company model", () => {
 	assert.equal(defaultSignatureTemplate("luweidev.com.br").id, "luwei");
 	assert.equal(defaultSignatureTemplate(null).id, "luwei");
 });
+
+test("each company domain gets its model; other domains get none", async () => {
+	const { automaticMailboxSignature, companySignatureTemplate } = await import("../src/lib/branding/signature-templates.ts");
+	for (const host of ["luwei.com.br", "luweidev.com.br", "pefpb.com.br", "periciaparaiba.com.br", "softzenit.com.br"]) assert.equal(companySignatureTemplate(host)?.id, "luwei", host);
+	for (const host of ["consmedaju.com", "redeconsmed.com.br", "Mail.RedeConsmed.com.br"]) assert.equal(companySignatureTemplate(host)?.id, "consmed", host);
+	for (const host of ["nrplay.com.br", "unionapp.com.br", "notluwei.com.br", null]) assert.equal(companySignatureTemplate(host), null, String(host));
+	assert.equal(automaticMailboxSignature("nrplay.com.br", { localPart: "ana" }), null);
+	const luwei = automaticMailboxSignature("pefpb.com.br", { localPart: "suporte", displayName: "Suporte PEFPB" });
+	assert.equal(luwei, renderSignature("luwei", { nome: "Suporte PEFPB", email: "suporte@pefpb.com.br" }));
+	const consmed = automaticMailboxSignature("redeconsmed.com.br", { localPart: "ana", displayName: "  " });
+	assert.equal(consmed, renderSignature("consmed", { nome: "ana", email: "ana@redeconsmed.com.br" }), "no name: the address' user part");
+});
+
+test("a rename refreshes only an untouched automatic signature", async () => {
+	const { automaticMailboxSignature, renamedMailboxSignature } = await import("../src/lib/branding/signature-templates.ts");
+	const box = { localPart: "erio", displayName: "erio" };
+	const generated = automaticMailboxSignature("luweidev.com.br", box);
+	assert.equal(renamedMailboxSignature("luweidev.com.br", { ...box, signature: generated }, "Érico Silva"), automaticMailboxSignature("luweidev.com.br", { localPart: "erio", displayName: "Érico Silva" }));
+	assert.equal(renamedMailboxSignature("luweidev.com.br", { ...box, signature: generated.replace("erio</td>", "erio — Comercial</td>") }, "Érico Silva"), undefined, "edited");
+	assert.equal(renamedMailboxSignature("luweidev.com.br", { ...box, signature: null }, "Érico Silva"), undefined, "none");
+	assert.equal(renamedMailboxSignature("nrplay.com.br", { ...box, signature: "x" }, "Érico Silva"), undefined, "no company");
+});

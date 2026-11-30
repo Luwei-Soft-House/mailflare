@@ -31,7 +31,7 @@ test("sending over the admin API cannot pick Cloudflare, whose DNS flow stays in
 test("mailbox creation over the admin API honours useAllDomains and keeps true as the default", () => {
 	const source = readFileSync("src/app/api/v1/mailboxes/utils.ts", "utf8");
 	assert.match(source, /const useAllDomains = parsed\.data\.useAllDomains \?\? true;/);
-	assert.match(source, /type: mailboxType, useAllDomains \}\);/);
+	assert.match(source, /type: mailboxType, useAllDomains[,}]/);
 	assert.match(source, /ensureMailboxDomainRouting\(env, db, \{ id, domainId: domain\.id, localPart, useAllDomains \}\)/);
 	assert.match(readFileSync("src/lib/validators.ts", "utf8"), /useAllDomains: z\.boolean\(\)\.optional\(\),\n\}\);\n\nexport const updateManagedAccountSchema/);
 });

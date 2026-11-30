@@ -1,3 +1,4 @@
+import { automaticMailboxSignature } from "@/lib/branding/signature-templates";
 import { NextResponse } from "next/server";
 import { and, eq, or } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
 	if (alias) return NextResponse.json({ error: "An alias already uses this address" }, { status: 409 });
 	const id = newId("mbx");
 	const useAllDomains = parsed.data.useAllDomains ?? true;
-	await db.insert(mailboxes).values({ id, userId: ownerUserId, domainId: domain.id, localPart, displayName: parsed.data.displayName, type: mailboxType, useAllDomains });
+	await db.insert(mailboxes).values({ id, userId: ownerUserId, domainId: domain.id, localPart, displayName: parsed.data.displayName, type: mailboxType, useAllDomains, signature: automaticMailboxSignature(domain.hostname, { localPart, displayName: parsed.data.displayName }) });
 	try {
 		await ensureMailboxDomainRouting(env, db, { id, domainId: domain.id, localPart, useAllDomains });
 	} catch (error) {

@@ -42,3 +42,12 @@ Secrets do GitHub Actions:
 ### Logo
 
 Fonte: `public/brand/luwei-mail.svg`. A nuvem da Luwei em forma de balão de conversa, com a dobra de um envelope dentro e os circuitos com nós saindo à direita (o traço da nuvem oficial), em branco sobre o degradê da marca (`#5b1fa6` → `#e0186e` → `#ff7a1a`, as cores da nuvem oficial). Os PNGs `public/icon-48.png`, `icon-96.png` (favicon do app, menu, login e notificações), `icon-192.png` e `icon-512.png` (PWA e iOS) e o `public/favicon.ico` (16/32/48) são exportados desse SVG. Para trocar, edite o SVG e exporte de novo os mesmos tamanhos, com fundo transparente fora dos cantos arredondados.
+
+### Assinatura padrão por domínio
+
+`src/lib/branding/signature-templates.ts` define qual modelo cada domínio usa (`hostnames` de cada modelo):
+
+- **Luwei Software House:** `luwei.com.br`, `luweidev.com.br`, `pefpb.com.br`, `periciaparaiba.com.br`, `softzenit.com.br`
+- **Consmed:** `consmedaju.com`, `redeconsmed.com.br`
+
+Toda caixa nova nesses domínios (conta criada pelo admin, caixa criada no painel, API de admin, cadastro) já nasce com a assinatura do modelo, com o nome da caixa e o endereço (`automaticMailboxSignature`). Cargo e telefone cada pessoa completa em Configurações › Conta. Enquanto a assinatura não for editada, ela acompanha a troca de nome do perfil. Domínios fora dessas listas não recebem assinatura automática. Para incluir um domínio, acrescente-o em `hostnames` do modelo.
