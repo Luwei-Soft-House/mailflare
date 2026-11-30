@@ -1,0 +1,161 @@
+name: App desktop
+
+# Gera e publica os instaladores do Luwei Mail para macOS, Windows e Linux.
+# Os apps instalados se atualizam sozinhos lendo a Release mais recente
+# (latest*.yml) deste repositório. Para publicar uma versão:
+#   1. suba "version" em desktop/package.json (ex.: 1.0.1) via PR;
+#   2. após o merge, crie a tag desktop-v1.0.1 em main (ou rode este workflow
+#      manualmente informando a versão).
+# A interface do app é o próprio https://mail.luwei.com.br: mudanças no web
+# chegam ao desktop no deploy normal, sem nova versão do app.
+
+on:
+  push:
+    tags: ["desktop-v*"]
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Versão a publicar (igual a desktop/package.json, ex.: 1.0.1)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: desktop
+
+jobs:
+  verificar:
+    name: Verificar
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.versao.outputs.versao }}
+      publicar: ${{ steps.versao.outputs.publicar }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm run check
+      - name: Conferir versão
+        id: versao
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          EVENTO: ${{ github.event_name }}
+          VERSAO_MANUAL: ${{ inputs.versao }}
+        run: |
+          set -euo pipefail
+          pacote=$(node -p "require('./package.json').version")
+          echo "versao=${pacote}" >> "$GITHUB_OUTPUT"
+          if [ "$EVENTO" = "pull_request" ]; then
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENTO" = "push" ]; then pedida="${REF_NAME#desktop-v}"; else pedida="$VERSAO_MANUAL"; fi
+          if [ "$pedida" != "$pacote" ]; then
+            echo "::error title=Versão divergente::Pedida ${pedida}, mas desktop/package.json está em ${pacote}."
+            exit 1
+          fi
+          echo "publicar=true" >> "$GITHUB_OUTPUT"
+
+  construir:
+    name: Construir (${{ matrix.nome }})
+    needs: verificar
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: macOS
+            os: macos-latest
+            alvo: --mac
+          - nome: Windows
+            os: windows-latest
+            alvo: --win
+          - nome: Linux
+            os: ubuntu-latest
+            alvo: --linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Empacotar
+        shell: bash
+        env:
+          # Assinatura é opcional: sem os secrets o build sai sem assinatura
+          # (o atualizador do macOS exige app assinado; ver docs/desktop.md).
+          CSC_LINK: ${{ matrix.nome == 'Windows' && secrets.WIN_CSC_LINK || secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ matrix.nome == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CSC_LINK}" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            unset CSC_LINK CSC_KEY_PASSWORD
+          fi
+          if [ -z "${APPLE_ID}" ]; then unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; fi
+          npx electron-builder ${{ matrix.alvo }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luwei-mail-${{ matrix.nome }}
+          if-no-files-found: error
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.exe
+            desktop/dist/*.AppImage
+            desktop/dist/*.deb
+            desktop/dist/*.blockmap
+            desktop/dist/latest*.yml
+
+  publicar:
+    name: Publicar Release
+    needs: [verificar, construir]
+    if: needs.verificar.outputs.publicar == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artefatos
+          merge-multiple: true
+      - name: Criar Release e anexar instaladores
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ needs.verificar.outputs.versao }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="desktop-v${VERSAO}"
+          ls -la artefatos
+          # Rascunho primeiro: o atualizador só enxerga a Release quando ela já tem todos os arquivos.
+          gh release create "$tag" --repo "$REPO" --target "$SHA" --draft \
+            --title "Luwei Mail desktop ${VERSAO}" \
+            --notes "Instaladores do Luwei Mail ${VERSAO} para macOS (.dmg), Windows (.exe) e Linux (.AppImage/.deb). Apps já instalados atualizam sozinhos."
+          gh release upload "$tag" artefatos/* --repo "$REPO" --clobber
+          gh release edit "$tag" --repo "$REPO" --draft=false --latest

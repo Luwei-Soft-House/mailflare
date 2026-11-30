@@ -1,0 +1,109 @@
+{
+	"name": "luwei-mail-desktop",
+	"productName": "Luwei Mail",
+	"version": "1.0.0",
+	"description": "Aplicativo desktop do Luwei Mail (mail.luwei.com.br) para macOS, Windows e Linux.",
+	"author": "Luwei Software House",
+	"homepage": "https://mail.luwei.com.br",
+	"license": "AGPL-3.0-only",
+	"private": true,
+	"main": "src/main.js",
+	"scripts": {
+		"start": "electron .",
+		"check": "node --check src/main.js && node --test test/*.test.js",
+		"dist": "electron-builder --publish never",
+		"dist:mac": "electron-builder --mac --publish never",
+		"dist:win": "electron-builder --win --publish never",
+		"dist:linux": "electron-builder --linux --publish never"
+	},
+	"dependencies": {
+		"electron-updater": "^6.8.11"
+	},
+	"devDependencies": {
+		"electron": "^45.5.0",
+		"electron-builder": "^26.18.0"
+	},
+	"build": {
+		"appId": "br.com.luwei.mail",
+		"productName": "Luwei Mail",
+		"copyright": "Copyright © Luwei Software House",
+		"artifactName": "Luwei-Mail-${version}-${os}-${arch}.${ext}",
+		"directories": {
+			"output": "dist",
+			"buildResources": "build"
+		},
+		"files": [
+			"src/**/*",
+			"package.json"
+		],
+		"publish": [
+			{
+				"provider": "github",
+				"owner": "Luwei-Soft-House",
+				"repo": "mailflare",
+				"releaseType": "release"
+			}
+		],
+		"mac": {
+			"category": "public.app-category.productivity",
+			"target": [
+				{
+					"target": "dmg",
+					"arch": [
+						"universal"
+					]
+				},
+				{
+					"target": "zip",
+					"arch": [
+						"universal"
+					]
+				}
+			],
+			"hardenedRuntime": true
+		},
+		"dmg": {
+			"title": "Luwei Mail"
+		},
+		"win": {
+			"target": [
+				{
+					"target": "nsis",
+					"arch": [
+						"x64",
+						"arm64"
+					]
+				}
+			]
+		},
+		"nsis": {
+			"oneClick": true,
+			"perMachine": false,
+			"shortcutName": "Luwei Mail",
+			"uninstallDisplayName": "Luwei Mail"
+		},
+		"linux": {
+			"category": "Office;Email",
+			"maintainer": "Luwei Software House",
+			"synopsis": "E-mail corporativo da Luwei",
+			"target": [
+				{
+					"target": "AppImage",
+					"arch": [
+						"x64",
+						"arm64"
+					]
+				},
+				{
+					"target": "deb",
+					"arch": [
+						"x64",
+						"arm64"
+					]
+				}
+			],
+			"syncDesktopName": true
+		}
+	},
+	"desktopName": "luwei-mail.desktop"
+}

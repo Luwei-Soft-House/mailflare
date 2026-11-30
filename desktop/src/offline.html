@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+	<meta charset="utf-8">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+	<title>Luwei Mail — sem conexão</title>
+	<style>
+		:root { color-scheme: light dark; --bg: #f7f5fa; --fg: #1d1724; --muted: #6b6475; }
+		@media (prefers-color-scheme: dark) { :root { --bg: #0c0a0f; --fg: #f3eff8; --muted: #a39cad; } }
+		html, body { height: 100%; margin: 0; }
+		body { display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+		main { max-width: 360px; padding: 24px; text-align: center; }
+		h1 { font-size: 20px; margin: 0 0 8px; }
+		p { margin: 0 0 20px; color: var(--muted); }
+		button { border: 0; border-radius: 10px; padding: 10px 20px; font: inherit; font-weight: 600; color: #fff; cursor: pointer;
+			background: linear-gradient(90deg, #5b1fa6, #e0186e 60%, #ff7a1a); }
+		small { display: block; margin-top: 16px; color: var(--muted); }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>Sem conexão com o Luwei Mail</h1>
+		<p>Verifique a internet. O app tenta de novo sozinho assim que a conexão voltar.</p>
+		<button id="retry" type="button">Tentar agora</button>
+		<small id="detail"></small>
+	</main>
+	<script>
+		const params = new URLSearchParams(location.search);
+		const target = params.get("url");
+		const detail = params.get("erro");
+		if (detail) document.getElementById("detail").textContent = detail;
+		function retry() { if (target) location.replace(target); }
+		document.getElementById("retry").addEventListener("click", retry);
+		window.addEventListener("online", retry);
+		setInterval(() => { if (navigator.onLine) retry(); }, 15000);
+	</script>
+</body>
+</html>

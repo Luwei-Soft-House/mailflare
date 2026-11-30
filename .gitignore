@@ -66,3 +66,7 @@ mailflare-landing
 skills-lock.json
 /dist/
 /tests/.tmp-*
+
+# App desktop (Electron)
+/desktop/node_modules
+/desktop/dist
