@@ -191,14 +191,16 @@ async function refreshBadge() {
 		const response = await session.defaultSession.fetch(`${APP_ORIGIN}/api/messages/counts`, {
 			headers: { accept: "application/json" },
 		});
-		if (!response.ok) return;
-		unread = readInboxUnread(await response.json());
+		// Sessão encerrada (401/403): zera o contador em vez de manter o último valor.
+		if (response.status === 401 || response.status === 403) unread = 0;
+		else if (!response.ok) return;
+		else unread = readInboxUnread(await response.json());
 	} catch {
 		return;
 	}
 	app.setBadgeCount(unread);
 	tray?.setToolTip(unread > 0 ? `Luwei Mail — ${unread} não lida(s)` : "Luwei Mail");
-	if (process.platform === "win32" && unread > 0 && !mainWindow.isFocused()) mainWindow.flashFrame(true);
+	if (process.platform === "win32") mainWindow.flashFrame(unread > 0 && !mainWindow.isFocused());
 }
 
 // ---------------------------------------------------------------- menus
@@ -378,6 +380,8 @@ function checkForUpdates(manual = false) {
 		return;
 	}
 	if (updateReady) {
+		// Sem isso o "close" da janela é interceptado (esconde em vez de fechar) e a instalação não acontece.
+		quitting = true;
 		autoUpdater.quitAndInstall();
 		return;
 	}

@@ -93,12 +93,15 @@ jobs:
           - nome: macOS
             os: macos-latest
             alvo: --mac
+            assinatura: MAC
           - nome: Windows
             os: windows-latest
             alvo: --win
+            assinatura: WIN
           - nome: Linux
             os: ubuntu-latest
             alvo: --linux
+            assinatura: LINUX
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -117,8 +120,9 @@ jobs:
           # nenhum secret: código de PR nunca vê certificado nem credencial Apple.
           # Sem os secrets o build sai sem assinatura (o atualizador do macOS exige app
           # assinado; ver docs/desktop.md).
-          CSC_LINK: ${{ needs.verificar.outputs.publicar == 'true' && (matrix.nome == 'Windows' && secrets.WIN_CSC_LINK || matrix.nome == 'macOS' && secrets.MAC_CSC_LINK) || '' }}
-          CSC_KEY_PASSWORD: ${{ needs.verificar.outputs.publicar == 'true' && (matrix.nome == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || matrix.nome == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD) || '' }}
+          # Cada plataforma lê só o próprio certificado (MAC_*, WIN_*); Linux não tem.
+          CSC_LINK: ${{ needs.verificar.outputs.publicar == 'true' && secrets[format('{0}_CSC_LINK', matrix.assinatura)] || '' }}
+          CSC_KEY_PASSWORD: ${{ needs.verificar.outputs.publicar == 'true' && secrets[format('{0}_CSC_KEY_PASSWORD', matrix.assinatura)] || '' }}
           APPLE_ID: ${{ needs.verificar.outputs.publicar == 'true' && matrix.nome == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ needs.verificar.outputs.publicar == 'true' && matrix.nome == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ needs.verificar.outputs.publicar == 'true' && matrix.nome == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
@@ -169,8 +173,13 @@ jobs:
           tag="desktop-v${VERSAO}"
           ls -la artefatos
           # Rascunho primeiro: o atualizador só enxerga a Release quando ela já tem todos os arquivos.
-          gh release create "$tag" --repo "$REPO" --target "$SHA" --draft \
-            --title "Luwei Mail desktop ${VERSAO}" \
-            --notes "Instaladores do Luwei Mail ${VERSAO} para macOS (.dmg), Windows (.exe) e Linux (.AppImage/.deb). Apps já instalados atualizam sozinhos."
+          # Se uma execução anterior falhou no meio, reaproveita o rascunho existente.
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $tag já existe; retomando."
+          else
+            gh release create "$tag" --repo "$REPO" --target "$SHA" --draft \
+              --title "Luwei Mail desktop ${VERSAO}" \
+              --notes "Instaladores do Luwei Mail ${VERSAO} para macOS (.dmg), Windows (.exe) e Linux (.AppImage/.deb). Apps já instalados atualizam sozinhos."
+          fi
           gh release upload "$tag" artefatos/* --repo "$REPO" --clobber
           gh release edit "$tag" --repo "$REPO" --draft=false --latest
