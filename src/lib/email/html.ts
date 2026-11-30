@@ -16,6 +16,16 @@ const BLOCKED_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs
 const RESOURCE_ATTRIBUTES = ["src", "background", "poster"];
 const EDITOR_ATTRIBUTES = ["data-mailflare-src", "data-mailflare-background", "data-mailflare-poster", "data-mailflare-srcset", "data-mailflare-style", "data-mailflare-sheet"];
 
+/**
+ * The app's own static brand files (signature logos) need neither consent nor the proxy:
+ * loading them tells no sender anything, and the proxy refuses this origin anyway.
+ * Limited to `/brand/` so a message cannot make the reader hit any other route of the app.
+ */
+export function isAppBrandAsset(url: URL): boolean {
+	const origin = typeof location === "undefined" ? null : location.origin;
+	return !!origin && url.origin === origin && url.pathname.startsWith("/brand/") && !url.pathname.includes("..") && !url.search;
+}
+
 function outgoingScope(source: string): string {
 	// Stable presentation names keep repeated signature generation comparable. These are
 	// not a security boundary; reader containers always use fresh, unpredictable names.
@@ -236,6 +246,7 @@ export function prepareEmailHtml(source: string, options: Options = {}) {
 		try {
 			const url = new URL(value, base || "https://invalid.invalid/");
 			if (!["http:", "https:"].includes(url.protocol) || url.hostname === "invalid.invalid") return null;
+			if (!options.forOutgoing && isAppBrandAsset(url)) return url.href;
 			hasRemote = true;
 			return options.allowRemote || (options.forOutgoing && !options.editor) ? url.href : null;
 		} catch { return null; }
