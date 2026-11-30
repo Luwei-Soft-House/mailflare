@@ -38,16 +38,20 @@ const CARDS: { platform: Exclude<DesktopPlatform, "linux-deb">; label: string; d
 export function DesktopDownloadCards({
 	downloads,
 	suggested,
+	armLinux = false,
 }: {
 	downloads: Record<DesktopPlatform, DesktopDownload | null>;
 	suggested: DesktopPlatform | null;
+	armLinux?: boolean;
 }) {
 	const ordered = suggested ? [...CARDS].sort((a, b) => Number(b.platform === suggested) - Number(a.platform === suggested)) : CARDS;
 	return (
 		<div className="flex flex-col gap-6">
 			<ul className="grid gap-4 md:grid-cols-3">
 				{ordered.map((card) => {
-					const download = downloads[card.platform];
+					// Linux em ARM recebe o AppImage arm64 no botão principal.
+					const target: DesktopPlatform = card.platform === "linux" && armLinux ? "linux-arm64" : card.platform;
+					const download = downloads[target];
 					const primary = card.platform === suggested;
 					const meta = download
 						? [`Versão ${download.version}`, formatReleaseDate(download.releaseDate), formatInstallerSize(download.size)].filter(Boolean).join(" · ")
@@ -70,7 +74,7 @@ export function DesktopDownloadCards({
 								</div>
 							</div>
 							<a
-								href={downloadPath(card.platform)}
+								href={downloadPath(target)}
 								className={`mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold ${primary ? "bg-blue-600 text-white" : "border border-neutral-300 text-neutral-900 hover:bg-neutral-100"}`}
 							>
 								<Download className="h-4 w-4" />
@@ -85,7 +89,9 @@ export function DesktopDownloadCards({
 				})}
 			</ul>
 			<p className="text-center text-sm text-neutral-500">
-				Ubuntu/Debian: também há o <a href={downloadPath("linux-deb")} className="font-medium text-neutral-800 underline underline-offset-2">pacote .deb</a>. O app avisa quando sai versão nova e se atualiza com um clique.
+				Ubuntu/Debian: <a href={downloadPath("linux-deb")} className="font-medium text-neutral-800 underline underline-offset-2">.deb x64</a> ·{" "}
+				<a href={downloadPath("linux-deb-arm64")} className="font-medium text-neutral-800 underline underline-offset-2">.deb ARM64</a> · Linux ARM:{" "}
+				<a href={downloadPath("linux-arm64")} className="font-medium text-neutral-800 underline underline-offset-2">AppImage ARM64</a>. O app avisa quando sai versão nova e se atualiza com um clique.
 			</p>
 		</div>
 	);

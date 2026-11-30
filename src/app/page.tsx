@@ -13,7 +13,7 @@ import { HomeHeaderActions } from "./home-header-actions";
 import { HomeHeroActions } from "./home-hero-actions";
 import { headers } from "next/headers";
 import { LuweiLanding } from "@/components/desktop/luwei-landing";
-import { detectDesktopPlatform } from "@/lib/desktop/download-utils";
+import { detectDesktopPlatform, isArmLinux } from "@/lib/desktop/download-utils";
 import { getDesktopDownloads } from "@/lib/desktop/releases";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +46,7 @@ export default async function HomePage() {
         iconSrc={branding.hasCustomIcon ? "/api/branding/icon" : "/icon-96.png"}
         downloads={downloads}
         suggested={detectDesktopPlatform(requestHeaders.get("user-agent"))}
+        armLinux={isArmLinux(requestHeaders.get("user-agent"))}
       />
     );
   }

@@ -17,13 +17,18 @@ export interface DesktopDownload {
 }
 
 const CACHE_MS = 5 * 60 * 1000;
+/** A landing (com o botão Entrar) não pode ficar presa esperando o GitHub. */
+const FEED_TIMEOUT_MS = 4000;
 const feedCache = new Map<string, { text: string; expires: number }>();
 
 async function readFeed(feed: string): Promise<string | null> {
 	const cached = feedCache.get(feed);
 	if (cached && cached.expires > Date.now()) return cached.text;
 	try {
-		const response = await fetch(`${DESKTOP_RELEASES}/latest/download/${feed}`, { redirect: "follow" });
+		const response = await fetch(`${DESKTOP_RELEASES}/latest/download/${feed}`, {
+			redirect: "follow",
+			signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+		});
 		if (!response.ok) throw new Error(`HTTP ${response.status}`);
 		const text = await response.text();
 		feedCache.set(feed, { text, expires: Date.now() + CACHE_MS });
@@ -39,10 +44,10 @@ async function readFeed(feed: string): Promise<string | null> {
  * usa para se atualizar: publicar uma versão nova atualiza a página e os links.
  */
 export async function getDesktopDownload(platform: DesktopPlatform): Promise<DesktopDownload | null> {
-	const { feed, extension } = DESKTOP_PLATFORMS[platform];
+	const { feed, extension, arch } = DESKTOP_PLATFORMS[platform];
 	const text = await readFeed(feed);
 	const parsed = text ? parseUpdateFeed(text) : null;
-	const installer = parsed && pickInstaller(parsed.files, extension);
+	const installer = parsed && pickInstaller(parsed.files, extension, arch);
 	if (!parsed || !installer) return null;
 	return {
 		platform,

@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { getHomeBranding } from "@/app/home-server-utils";
 import { DesktopDownloadCards } from "@/components/desktop/download-cards";
 import { LandingHeader } from "@/components/desktop/landing-header";
-import { detectDesktopPlatform } from "@/lib/desktop/download-utils";
+import { detectDesktopPlatform, isArmLinux } from "@/lib/desktop/download-utils";
 import { getDesktopDownloads } from "@/lib/desktop/releases";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +26,11 @@ export default async function DownloadPage() {
 						O mesmo e-mail do navegador, como app no seu computador. Instale, entre com seu e-mail e senha e pronto.
 					</p>
 				</div>
-				<DesktopDownloadCards downloads={downloads} suggested={detectDesktopPlatform(requestHeaders.get("user-agent"))} />
+				<DesktopDownloadCards
+					downloads={downloads}
+					suggested={detectDesktopPlatform(requestHeaders.get("user-agent"))}
+					armLinux={isArmLinux(requestHeaders.get("user-agent"))}
+				/>
 			</main>
 		</div>
 	);

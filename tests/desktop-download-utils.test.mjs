@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectDesktopPlatform, formatInstallerSize, formatReleaseDate, installerUrl, isDesktopPlatform, parseUpdateFeed, pickInstaller } from "../src/lib/desktop/download-utils.ts";
+import { detectDesktopPlatform, isArmLinux, formatInstallerSize, formatReleaseDate, installerUrl, isDesktopPlatform, parseUpdateFeed, pickInstaller } from "../src/lib/desktop/download-utils.ts";
 
 const WINDOWS_FEED = `version: 1.0.1
 files:
@@ -56,4 +56,21 @@ test("formatInstallerSize e formatReleaseDate", () => {
 	assert.equal(formatInstallerSize(null), null);
 	assert.match(formatReleaseDate("2026-11-30T23:10:00.000Z"), /30.*nov.*2026/);
 	assert.equal(formatReleaseDate("x"), null);
+});
+
+test("Linux respeita a arquitetura; iPad em modo desktop não vira Mac", () => {
+	const f = (...names) => names.map((url) => ({ url, size: null }));
+	const arm = f("Luwei-Mail-1.0.1-linux-arm64.AppImage", "Luwei-Mail-1.0.1-linux-arm64.deb");
+	const x64 = f("Luwei-Mail-1.0.1-linux-x86_64.AppImage", "Luwei-Mail-1.0.1-linux-amd64.deb", "Luwei-Mail-1.0.1-linux-arm64.AppImage");
+	assert.equal(pickInstaller(arm, ".AppImage", "arm64").url, "Luwei-Mail-1.0.1-linux-arm64.AppImage");
+	assert.equal(pickInstaller(arm, ".deb", "arm64").url, "Luwei-Mail-1.0.1-linux-arm64.deb");
+	assert.equal(pickInstaller(x64, ".AppImage", "x64").url, "Luwei-Mail-1.0.1-linux-x86_64.AppImage");
+	assert.equal(pickInstaller(f("Luwei-Mail-1.0.1-linux-arm64.AppImage"), ".AppImage", "x64"), null);
+	assert.equal(isArmLinux("Mozilla/5.0 (X11; Linux aarch64)"), true);
+	assert.equal(isArmLinux("Mozilla/5.0 (X11; Linux x86_64)"), false);
+	assert.equal(isArmLinux("Mozilla/5.0 (Linux; Android 14; arm64)"), false);
+	assert.equal(
+		detectDesktopPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"),
+		null,
+	);
 });

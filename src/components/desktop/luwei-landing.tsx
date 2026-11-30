@@ -24,11 +24,13 @@ export function LuweiLanding({
 	iconSrc,
 	downloads,
 	suggested,
+	armLinux = false,
 }: {
 	appName: string;
 	iconSrc: string;
 	downloads: Record<DesktopPlatform, DesktopDownload | null>;
 	suggested: DesktopPlatform | null;
+	armLinux?: boolean;
 }) {
 	const version = downloads.windows?.version ?? downloads.mac?.version ?? downloads.linux?.version;
 	return (
@@ -117,7 +119,7 @@ export function LuweiLanding({
 						<h2 className="text-3xl font-semibold tracking-tight text-neutral-950">Baixe o app</h2>
 						<p className="mt-2 text-neutral-600">Baixou, instalou, entrou com seu e-mail e senha. Pronto.</p>
 					</div>
-					<DesktopDownloadCards downloads={downloads} suggested={suggested} />
+					<DesktopDownloadCards downloads={downloads} suggested={suggested} armLinux={armLinux} />
 				</section>
 			</main>
 
