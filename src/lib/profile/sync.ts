@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { AppDatabase } from "@/db";
 import { contacts, domains, mailboxes, users } from "@/db/schema";
+import { automaticMailboxSignature } from "@/lib/branding/signature-templates";
 import { getContactId } from "@/lib/contacts/utils";
 import { getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { tracksAccountIdentity } from "./identity-utils";
@@ -35,9 +36,16 @@ export async function syncPersonalIdentity(
 			account?.email,
 		);
 		if (isIdentityMailbox) {
+			// A signature still exactly as it was generated follows the new name; an edited one is the person's own.
+			const automatic = automaticMailboxSignature(hostname, mailbox);
+			const followsName = automatic !== null && mailbox.signature === automatic;
 			await db
 				.update(mailboxes)
-				.set({ displayName: identity.name, avatarKey: identity.avatarKey })
+				.set({
+					displayName: identity.name,
+					avatarKey: identity.avatarKey,
+					...(followsName ? { signature: automaticMailboxSignature(hostname, { localPart: mailbox.localPart, displayName: identity.name }) } : {}),
+				})
 				.where(eq(mailboxes.id, mailbox.id));
 		}
 		const displayName = isIdentityMailbox ? identity.name : mailbox.displayName ?? identity.name;

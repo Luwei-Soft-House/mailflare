@@ -31,3 +31,15 @@ test("the mailbox domain picks the company model", () => {
 	assert.equal(defaultSignatureTemplate("luweidev.com.br").id, "luwei");
 	assert.equal(defaultSignatureTemplate(null).id, "luwei");
 });
+
+test("each company domain gets its model; other domains get none", async () => {
+	const { automaticMailboxSignature, companySignatureTemplate } = await import("../src/lib/branding/signature-templates.ts");
+	for (const host of ["luwei.com.br", "luweidev.com.br", "pefpb.com.br", "periciaparaiba.com.br", "softzenit.com.br"]) assert.equal(companySignatureTemplate(host)?.id, "luwei", host);
+	for (const host of ["consmedaju.com", "redeconsmed.com.br", "Mail.RedeConsmed.com.br"]) assert.equal(companySignatureTemplate(host)?.id, "consmed", host);
+	for (const host of ["nrplay.com.br", "unionapp.com.br", "notluwei.com.br", null]) assert.equal(companySignatureTemplate(host), null, String(host));
+	assert.equal(automaticMailboxSignature("nrplay.com.br", { localPart: "ana" }), null);
+	const luwei = automaticMailboxSignature("pefpb.com.br", { localPart: "suporte", displayName: "Suporte PEFPB" });
+	assert.equal(luwei, renderSignature("luwei", { nome: "Suporte PEFPB", email: "suporte@pefpb.com.br" }));
+	const consmed = automaticMailboxSignature("redeconsmed.com.br", { localPart: "ana", displayName: "  " });
+	assert.equal(consmed, renderSignature("consmed", { nome: "ana", email: "ana@redeconsmed.com.br" }), "no name: the address' user part");
+});

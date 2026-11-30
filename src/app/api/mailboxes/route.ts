@@ -1,3 +1,4 @@
+import { automaticMailboxSignature } from "@/lib/branding/signature-templates";
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
@@ -95,6 +96,7 @@ export async function POST(request: Request) {
 		domainId: parsed.data.domainId,
 		localPart,
 		displayName: parsed.data.displayName,
+		signature: automaticMailboxSignature(domain.hostname, { localPart, displayName: parsed.data.displayName }),
 		type: mailboxType,
 		// A new mailbox answers only on its own domain; "all domains" is turned on explicitly.
 		useAllDomains: false,

@@ -139,14 +139,32 @@ function renderConsmed(fields: SignatureFields): string {
 }
 
 export const SIGNATURE_TEMPLATES: SignatureTemplate[] = [
-	{ id: "luwei", label: "Luwei Software House", company: LUWEI, hostnames: [], render: renderLuwei },
-	{ id: "consmed", label: "Consmed Saúde e Segurança do Trabalho", company: CONSMED, hostnames: ["consmedaju.com"], render: renderConsmed },
+	// Luwei e os projetos que ela opera (PEFPB, Perícia Paraíba, Zênit).
+	{ id: "luwei", label: "Luwei Software House", company: LUWEI, hostnames: ["luwei.com.br", "luweidev.com.br", "pefpb.com.br", "periciaparaiba.com.br", "softzenit.com.br"], render: renderLuwei },
+	{ id: "consmed", label: "Consmed Saúde e Segurança do Trabalho", company: CONSMED, hostnames: ["consmedaju.com", "redeconsmed.com.br"], render: renderConsmed },
 ];
+
+/** O modelo da empresa dona do domínio, ou nenhum quando o domínio não é de uma empresa atendida. */
+export function companySignatureTemplate(hostname: string | null | undefined): SignatureTemplate | null {
+	const host = (hostname ?? "").toLowerCase();
+	return SIGNATURE_TEMPLATES.find((template) => template.hostnames.some((h) => host === h || host.endsWith(`.${h}`))) ?? null;
+}
 
 /** Modelo sugerido para uma caixa: o da empresa dona do domínio, ou o da Luwei. */
 export function defaultSignatureTemplate(hostname: string | null | undefined): SignatureTemplate {
-	const host = (hostname ?? "").toLowerCase();
-	return SIGNATURE_TEMPLATES.find((template) => template.hostnames.some((h) => host === h || host.endsWith(`.${h}`))) ?? SIGNATURE_TEMPLATES[0]!;
+	return companySignatureTemplate(hostname) ?? SIGNATURE_TEMPLATES[0]!;
+}
+
+/**
+ * A assinatura que uma caixa nova recebe sozinha: o modelo da empresa do domínio com o nome
+ * da caixa e o endereço. Sem cargo nem telefone, que cada pessoa completa na tela de assinatura.
+ * `null` para domínios sem empresa associada.
+ */
+export function automaticMailboxSignature(hostname: string | null | undefined, mailbox: { localPart: string; displayName?: string | null }): string | null {
+	const template = companySignatureTemplate(hostname);
+	if (!template) return null;
+	const nome = clean(mailbox.displayName ?? "") || mailbox.localPart;
+	return template.render({ nome, email: `${mailbox.localPart}@${(hostname ?? "").toLowerCase()}` });
 }
 
 export function renderSignature(id: SignatureTemplateId, fields: SignatureFields): string {

@@ -1,3 +1,4 @@
+import { automaticMailboxSignature } from "@/lib/branding/signature-templates";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
@@ -106,6 +107,7 @@ export async function POST(request: Request) {
 			domainId: domain.id,
 			localPart: username,
 			displayName: username,
+			signature: automaticMailboxSignature(domain.hostname, { localPart: username, displayName: username }),
 		});
 		await ensureMailboxDomainRouting(env, db, { id: mailboxId, domainId: domain.id, localPart: username, useAllDomains: true });
 	} catch (err) {

@@ -1,3 +1,4 @@
+import { automaticMailboxSignature } from "@/lib/branding/signature-templates";
 import { and, eq } from "drizzle-orm";
 import type { AppDatabase } from "@/db";
 import { domains, mailboxes } from "@/db/schema";
@@ -37,6 +38,7 @@ export async function ensurePersonalMailbox(env: CloudflareEnv, db: AppDatabase,
 			domainId: domain.id,
 			localPart,
 			displayName: user.name || localPart,
+			signature: automaticMailboxSignature(domain.hostname, { localPart, displayName: user.name }),
 			type: "personal",
 		});
 	} catch {

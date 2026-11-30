@@ -1,3 +1,4 @@
+import { automaticMailboxSignature } from "@/lib/branding/signature-templates";
 import { eq, inArray } from "drizzle-orm";
 import { isUniqueConstraintError } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
@@ -62,7 +63,7 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 
 	const userId = newId("usr");
 	const mailboxId = newId("mbx");
-	const mailbox = { id: mailboxId, userId, domainId: primaryDomain.id, localPart: username, displayName: username, useAllDomains: input.useAllDomains };
+	const mailbox = { id: mailboxId, userId, domainId: primaryDomain.id, localPart: username, displayName: username, useAllDomains: input.useAllDomains, signature: automaticMailboxSignature(primaryDomain.hostname, { localPart: username, displayName: username }) };
 	const changes: CfEmailRoutingRuleChange[] = [];
 	let inserted = false;
 	try {
