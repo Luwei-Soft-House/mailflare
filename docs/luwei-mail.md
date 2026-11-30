@@ -51,3 +51,7 @@ Fonte: `public/brand/luwei-mail.svg`. A nuvem da Luwei em forma de balão de con
 - **Consmed:** `consmedaju.com`, `redeconsmed.com.br`
 
 Toda caixa nova nesses domínios (conta criada pelo admin, caixa criada no painel, API de admin, cadastro) já nasce com a assinatura do modelo, com o nome da caixa e o endereço (`automaticMailboxSignature`). Cargo e telefone cada pessoa completa em Configurações › Conta. Enquanto a assinatura não for editada, ela acompanha a troca de nome do perfil. Domínios fora dessas listas não recebem assinatura automática. Para incluir um domínio, acrescente-o em `hostnames` do modelo.
+
+## App desktop
+
+Instaladores para macOS, Windows e Linux com atualização automática: ver [desktop.md](desktop.md).
