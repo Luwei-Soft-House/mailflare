@@ -90,3 +90,20 @@ test("remote font sources are dropped while CSS raster images use the image prox
 	assert.ok(result.html.includes(endpoint("https://cdn.example/bg.png")));
 	assert.ok(!result.html.includes(endpoint("https://cdn.example/font.woff2")));
 });
+
+test("the app's own brand files load directly; other routes of the app stay remote", () => {
+	globalThis.location = dom.window.location;
+	try {
+		const html = '<img src="https://mail.example/brand/logo.png"><img src="https://mail.example/api/logout"><img src="https://mail.example/brand/logo.png?x=1"><img src="https://cdn.example/brand/logo.png">';
+		const blocked = prepareReaderEmailHtml(html, { reader: true, allowRemote: false });
+		assert.ok(blocked.html.includes('src="https://mail.example/brand/logo.png"'), "own brand file shown without consent");
+		assert.doesNotMatch(blocked.html, /api\/logout|logo\.png\?x=1|cdn\.example/);
+		assert.equal(blocked.hasRemote, true);
+		const allowed = prepareReaderEmailHtml(html, { reader: true, allowRemote: true });
+		assert.ok(allowed.html.includes('src="https://mail.example/brand/logo.png"'), "own brand file is not proxied");
+		assert.ok(allowed.html.includes(endpoint("https://mail.example/api/logout")), "other app routes still go through the proxy, which refuses them");
+		assert.ok(allowed.html.includes(endpoint("https://cdn.example/brand/logo.png")));
+	} finally {
+		delete globalThis.location;
+	}
+});

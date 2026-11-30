@@ -1,11 +1,12 @@
 import * as css from "css-tree";
 import parseSrcset from "parse-srcset";
-import { prepareEmailHtml } from "@/lib/email/html";
+import { isAppBrandAsset, prepareEmailHtml } from "@/lib/email/html";
 
 export function remoteImageUrl(value: string): string {
 	try {
 		const url = new URL(value);
 		if (url.protocol !== "https:" && url.protocol !== "http:") return value;
+		if (isAppBrandAsset(url)) return url.href;
 		return `/api/remote-images?url=${encodeURIComponent(url.href)}`;
 	} catch {
 		return value;
