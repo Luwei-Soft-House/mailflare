@@ -13,7 +13,8 @@ export async function generateMetadata(): Promise<Metadata> {
 	return { title: `Baixar o app - ${appName}`, description: `Instale o ${appName} no Windows, macOS ou Linux.` };
 }
 
-export default async function DownloadPage() {
+export default async function DownloadPage({ searchParams }: { searchParams: Promise<{ indisponivel?: string }> }) {
+	const unavailable = (await searchParams).indisponivel === "1";
 	const [branding, downloads, requestHeaders] = await Promise.all([getHomeBranding(), getDesktopDownloads(), headers()]);
 	const iconSrc = branding.hasCustomIcon ? "/api/branding/icon" : "/icon-96.png";
 	return (
@@ -26,6 +27,11 @@ export default async function DownloadPage() {
 						O mesmo e-mail do navegador, como app no seu computador. Instale, entre com seu e-mail e senha e pronto.
 					</p>
 				</div>
+				{unavailable && (
+					<p role="alert" className="mx-auto mb-6 max-w-xl rounded-xl bg-amber-50 px-4 py-3 text-center text-sm text-amber-900">
+						Não foi possível baixar agora. Tente de novo em alguns minutos.
+					</p>
+				)}
 				<DesktopDownloadCards
 					downloads={downloads}
 					suggested={detectDesktopPlatform(requestHeaders.get("user-agent"))}

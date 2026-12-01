@@ -104,3 +104,11 @@ export function isArmLinux(userAgent: string | null | undefined): boolean {
 	const ua = userAgent ?? "";
 	return /Linux/i.test(ua) && !/Android/i.test(ua) && /(aarch64|arm64|armv8)/i.test(ua);
 }
+
+/** Tipo do arquivo entregue em /download/<plataforma>. */
+export function installerContentType(file: string): string {
+	if (file.endsWith(".dmg")) return "application/x-apple-diskimage";
+	if (file.endsWith(".exe")) return "application/vnd.microsoft.portable-executable";
+	if (file.endsWith(".deb")) return "application/vnd.debian.binary-package";
+	return "application/octet-stream";
+}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectDesktopPlatform, isArmLinux, formatInstallerSize, formatReleaseDate, installerUrl, isDesktopPlatform, parseUpdateFeed, pickInstaller } from "../src/lib/desktop/download-utils.ts";
+import { detectDesktopPlatform, installerContentType, isArmLinux, formatInstallerSize, formatReleaseDate, installerUrl, isDesktopPlatform, parseUpdateFeed, pickInstaller } from "../src/lib/desktop/download-utils.ts";
 
 const WINDOWS_FEED = `version: 1.0.1
 files:
@@ -73,4 +73,11 @@ test("Linux respeita a arquitetura; iPad em modo desktop não vira Mac", () => {
 		detectDesktopPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"),
 		null,
 	);
+});
+
+test("installerContentType por extensão", () => {
+	assert.equal(installerContentType("Luwei-Mail-1.0.1-mac-universal.dmg"), "application/x-apple-diskimage");
+	assert.equal(installerContentType("Luwei-Mail-1.0.1-win.exe"), "application/vnd.microsoft.portable-executable");
+	assert.equal(installerContentType("Luwei-Mail-1.0.1-linux-amd64.deb"), "application/vnd.debian.binary-package");
+	assert.equal(installerContentType("Luwei-Mail-1.0.1-linux-x86_64.AppImage"), "application/octet-stream");
 });
