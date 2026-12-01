@@ -61,3 +61,31 @@ test("plain and unquoted names still parse as before", () => {
 test("an empty quoted display name leaves just the address", () => {
 	assert.deepEqual(address.parseEmailAddressParts('"" <ada@example.com>'), { name: null, address: "ada@example.com" });
 });
+
+test("address parsing matches the former header pattern and stays linear on hostile input", async () => {
+	const { parseEmailAddressParts } = address;
+	const legacy = (value) => {
+		const trimmed = value.trim();
+		const match = trimmed.match(/^(?:"((?:[^"\\]|\\.)*)"|([^<"]+))\s*<([^>]+)>$/);
+		if (!match) return { name: null, address: trimmed };
+		const quoted = match[1]?.replace(/\\(.)/g, "$1");
+		return { name: (quoted ?? match[2] ?? "").trim() || null, address: match[3].trim() };
+	};
+	const alphabet = ['"', "\\", "<", ">", " ", "a", "@", "\n", "M"];
+	let seed = 7;
+	const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
+	const samples = ['Maya <m@x.io>', '"Maya \\"MJ\\" Chen" <m@x.io>', "m@x.io", '"A <b>" <c@d>', "<a@b>", 'A "B" <c@d>', '"x\\', "Ana  <a@b> ", '"Ana"<a@b>', "A <<a@b>", "A <a@b>>"];
+	for (let n = 0; n < 4000; n++) {
+		let value = "";
+		const length = next() % 14;
+		for (let i = 0; i < length; i++) value += alphabet[next() % alphabet.length];
+		samples.push(value);
+	}
+	for (const value of samples) assert.deepEqual(parseEmailAddressParts(value), legacy(value), JSON.stringify(value));
+
+	const hostile = "!" + " ".repeat(200_000);
+	const started = Date.now();
+	parseEmailAddressParts(hostile);
+	parseEmailAddressParts(`"${" ".repeat(200_000)}`);
+	assert.ok(Date.now() - started < 500, "linear time");
+});
