@@ -280,6 +280,7 @@
 	"compose.reviewSend": "Pitia na utume",
 	"compose.send": "Tuma",
 	"compose.attachTooltip": "Ambatisha faili (hadi MB {max} kwa jumla). Faili zinazozidi MB 3 hutumwa kama viungo vya kupakua vya R2 vinavyodumu siku 30.",
+	"compose.attachTooltipDirect": "Ambatisha faili (hadi MB {max} kwa jumla).",
 	"compose.attachFiles": "Ambatisha faili",
 	"compose.trackOpens": "Risiti ya kusoma",
 	"followUp.remindMe": "Nikumbushe ikiwa hakuna jibu",

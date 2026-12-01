@@ -275,6 +275,7 @@
 	"compose.reviewSend": "送信前に確認",
 	"compose.send": "送信",
 	"compose.attachTooltip": "ファイルを添付（合計 {max} MB まで）。3 MB を超えるファイルは、30 日間有効な R2 ダウンロードリンクとして送信されます。",
+	"compose.attachTooltipDirect": "ファイルを添付（合計 {max} MB まで）。",
 	"compose.attachFiles": "ファイルを添付",
 	"compose.trackOpens": "開封確認",
 	"followUp.remindMe": "返信がなければリマインド",

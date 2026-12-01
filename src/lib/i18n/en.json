@@ -280,6 +280,7 @@
 	"compose.reviewSend": "Review send",
 	"compose.send": "Send",
 	"compose.attachTooltip": "Attach files (up to {max} MB total). Files over 3 MB are sent as 30-day download links.",
+	"compose.attachTooltipDirect": "Attach files (up to {max} MB total).",
 	"compose.attachFiles": "Attach files",
 	"compose.trackOpens": "Read receipt",
 	"followUp.remindMe": "Remind me if no reply",

@@ -279,6 +279,7 @@
 	"compose.reviewSend": "Semak dan hantar",
 	"compose.send": "Hantar",
 	"compose.attachTooltip": "Lampirkan fail (sehingga {max} MB jumlah). Fail melebihi 3 MB dihantar sebagai pautan muat turun R2 yang sah selama 30 hari.",
+	"compose.attachTooltipDirect": "Lampirkan fail (sehingga {max} MB jumlah).",
 	"compose.attachFiles": "Lampirkan fail",
 	"compose.trackOpens": "Resit baca",
 	"followUp.remindMe": "Ingatkan jika tiada balasan",

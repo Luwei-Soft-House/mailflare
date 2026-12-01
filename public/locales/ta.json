@@ -280,6 +280,7 @@
 	"compose.reviewSend": "மதிப்பாய்வு செய்து அனுப்பு",
 	"compose.send": "அனுப்பு",
 	"compose.attachTooltip": "கோப்புகளை இணை (மொத்தம் {max} MB வரை). 3 MB க்கு மேற்பட்ட கோப்புகள் 30 நாட்கள் செல்லுபடியாகும் R2 பதிவிறக்க இணைப்புகளாக அனுப்பப்படும்.",
+	"compose.attachTooltipDirect": "கோப்புகளை இணை (மொத்தம் {max} MB வரை).",
 	"compose.attachFiles": "கோப்புகளை இணை",
 	"compose.trackOpens": "படித்த ரசீது",
 	"followUp.remindMe": "பதில் வராவிட்டால் நினைவூட்டு",

@@ -280,6 +280,7 @@
 	"compose.reviewSend": "સમીક્ષા કરો અને મોકલો",
 	"compose.send": "મોકલો",
 	"compose.attachTooltip": "ફાઇલો જોડો (કુલ {max} MB સુધી). 3 MB થી વધુની ફાઇલો 30 દિવસ માટે માન્ય R2 ડાઉનલોડ લિંક તરીકે મોકલવામાં આવે છે.",
+	"compose.attachTooltipDirect": "ફાઇલો જોડો (કુલ {max} MB સુધી).",
 	"compose.attachFiles": "ફાઇલો જોડો",
 	"compose.trackOpens": "વાંચન રસીદ",
 	"followUp.remindMe": "જવાબ ન આવે તો યાદ અપાવો",

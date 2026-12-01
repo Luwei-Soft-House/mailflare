@@ -275,6 +275,7 @@
 	"compose.reviewSend": "Xem lại trước khi gửi",
 	"compose.send": "Gửi",
 	"compose.attachTooltip": "Đính kèm tệp (tổng tối đa {max} MB). Các tệp trên 3 MB được gửi dưới dạng liên kết tải xuống R2 có hiệu lực 30 ngày.",
+	"compose.attachTooltipDirect": "Đính kèm tệp (tổng tối đa {max} MB).",
 	"compose.attachFiles": "Đính kèm tệp",
 	"compose.trackOpens": "Xác nhận đã đọc",
 	"followUp.remindMe": "Nhắc tôi nếu không có phản hồi",

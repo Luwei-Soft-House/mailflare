@@ -280,6 +280,7 @@
 	"compose.reviewSend": "भेजने की समीक्षा करें",
 	"compose.send": "भेजें",
 	"compose.attachTooltip": "फ़ाइलें अटैच करें (कुल {max} MB तक)। 3 MB से बड़ी फ़ाइलें 30 दिन वाले R2 डाउनलोड लिंक के रूप में भेजी जाती हैं।",
+	"compose.attachTooltipDirect": "फ़ाइलें अटैच करें (कुल {max} MB तक)।",
 	"compose.attachFiles": "फ़ाइलें अटैच करें",
 	"compose.trackOpens": "पठन रसीद",
 	"followUp.remindMe": "जवाब न आए तो याद दिलाएँ",

@@ -280,6 +280,7 @@
 	"compose.reviewSend": "යැවීම සමාලෝචනය කරන්න",
 	"compose.send": "යවන්න",
 	"compose.attachTooltip": "ගොනු අමුණන්න (මුළු {max} MB දක්වා). 3 MB ට වැඩි ගොනු දින 30ක බාගැනීම් සබැඳි ලෙස යවනු ලැබේ.",
+	"compose.attachTooltipDirect": "ගොනු අමුණන්න (මුළු {max} MB දක්වා).",
 	"compose.attachFiles": "ගොනු අමුණන්න",
 	"compose.trackOpens": "කියවූ බවට රිසිට්පත",
 	"followUp.remindMe": "පිළිතුරක් නැත්නම් මතක් කරන්න",

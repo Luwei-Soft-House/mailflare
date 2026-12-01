@@ -290,6 +290,7 @@
 	"compose.reviewSend": "Перевірити й надіслати",
 	"compose.send": "Надіслати",
 	"compose.attachTooltip": "Додати файли (загалом до {max} МБ). Файли понад 3 МБ надсилаються як посилання для завантаження з R2, чинні 30 днів.",
+	"compose.attachTooltipDirect": "Додати файли (загалом до {max} МБ).",
 	"compose.attachFiles": "Додати файли",
 	"compose.trackOpens": "Відстеження прочитання",
 	"followUp.remindMe": "Нагадати, якщо немає відповіді",

@@ -300,6 +300,7 @@
 	"compose.reviewSend": "مراجعة الإرسال",
 	"compose.send": "إرسال",
 	"compose.attachTooltip": "إرفاق ملفات (حتى {max} ميغابايت إجمالًا). تُرسَل الملفات التي تزيد على 3 ميغابايت كروابط تنزيل R2 صالحة لمدة 30 يومًا.",
+	"compose.attachTooltipDirect": "إرفاق ملفات (حتى {max} ميغابايت إجمالًا).",
 	"compose.attachFiles": "إرفاق ملفات",
 	"compose.trackOpens": "إيصال القراءة",
 	"followUp.remindMe": "ذكّرني إن لم يصل رد",

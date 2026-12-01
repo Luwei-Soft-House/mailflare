@@ -279,6 +279,7 @@
 	"compose.reviewSend": "검토 후 보내기",
 	"compose.send": "보내기",
 	"compose.attachTooltip": "파일 첨부 (총 {max}MB까지). 3MB를 초과하는 파일은 30일간 유효한 R2 다운로드 링크로 전송됩니다.",
+	"compose.attachTooltipDirect": "파일 첨부 (총 {max}MB까지).",
 	"compose.attachFiles": "파일 첨부",
 	"compose.trackOpens": "읽음 확인",
 	"followUp.remindMe": "답장이 없으면 알림",

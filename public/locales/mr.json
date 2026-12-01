@@ -280,6 +280,7 @@
 	"compose.reviewSend": "पाठवण्याचे पुनरावलोकन करा",
 	"compose.send": "पाठवा",
 	"compose.attachTooltip": "फाइल्स संलग्न करा (एकूण {max} MB पर्यंत). 3 MB पेक्षा मोठ्या फाइल्स 30 दिवसांच्या R2 डाउनलोड लिंक म्हणून पाठवल्या जातात.",
+	"compose.attachTooltipDirect": "फाइल्स संलग्न करा (एकूण {max} MB पर्यंत).",
 	"compose.attachFiles": "फाइल्स संलग्न करा",
 	"compose.trackOpens": "वाचन पावती",
 	"followUp.remindMe": "उत्तर न आल्यास आठवण करा",

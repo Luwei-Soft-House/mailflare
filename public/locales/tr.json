@@ -278,6 +278,7 @@
 	"compose.reviewSend": "Göndermeyi incele",
 	"compose.send": "Gönder",
 	"compose.attachTooltip": "Dosya ekleyin (toplam {max} MB'a kadar). 3 MB'tan büyük dosyalar 30 gün geçerli R2 indirme bağlantıları olarak gönderilir.",
+	"compose.attachTooltipDirect": "Dosya ekleyin (toplam {max} MB'a kadar).",
 	"compose.attachFiles": "Dosya ekle",
 	"compose.trackOpens": "Okundu bilgisi",
 	"followUp.remindMe": "Yanıt gelmezse hatırlat",

@@ -14,18 +14,50 @@ export function formatEmailAddress(address: string, name?: string | null): strin
 	return `${quoteDisplayName(normalizedName)} <${normalizedAddress}>`;
 }
 
+/** `<address>` at the end of a header value, scanned once; null when the rest is not exactly that. */
+function bracketedAddress(rest: string): string | null {
+	let index = 0;
+	while (index < rest.length && /\s/.test(rest[index])) index++;
+	if (rest[index] !== "<" || !rest.endsWith(">")) return null;
+	const address = rest.slice(index + 1, -1);
+	return address && !address.includes(">") ? address : null;
+}
+
+const LINE_TERMINATORS = new Set(["\n", "\r", "\u2028", "\u2029"]);
+
+/**
+ * Splits `Name <address>` or `"Quoted \"Name\"" <address>` into its parts. A linear scan
+ * rather than a regular expression: the header comes from the network and from requests,
+ * and the equivalent pattern backtracks polynomially on long runs of spaces.
+ */
 export function parseEmailAddressParts(value: string): EmailAddressParts {
 	const trimmed = value.trim();
-	// A quoted display name may contain backslash-escaped quotes and
-	// backslashes, as written by formatEmailAddress (`"Maya \"MJ\" Chen"`).
-	const headerMatch = trimmed.match(/^(?:"((?:[^"\\]|\\.)*)"|([^<"]+))\s*<([^>]+)>$/);
-
-	if (headerMatch) {
-		const quotedName = headerMatch[1]?.replace(/\\(.)/g, "$1");
-		return {
-			name: (quotedName ?? headerMatch[2] ?? "").trim() || null,
-			address: headerMatch[3].trim(),
-		};
+	if (trimmed.endsWith(">")) {
+		if (trimmed.startsWith('"')) {
+			// A quoted display name may contain backslash-escaped quotes and
+			// backslashes, as written by formatEmailAddress (`"Maya \"MJ\" Chen"`).
+			let name = "";
+			let index = 1;
+			for (; index < trimmed.length; index++) {
+				const character = trimmed[index];
+				if (character === '"') break;
+				if (character === "\\") {
+					const escaped = trimmed[index + 1];
+					if (escaped === undefined || LINE_TERMINATORS.has(escaped)) return { name: null, address: trimmed };
+					name += escaped;
+					index++;
+					continue;
+				}
+				name += character;
+			}
+			const address = index < trimmed.length ? bracketedAddress(trimmed.slice(index + 1)) : null;
+			if (address) return { name: name.trim() || null, address: address.trim() };
+		} else {
+			const open = trimmed.indexOf("<");
+			const name = open > 0 ? trimmed.slice(0, open) : "";
+			const address = name && !name.includes('"') ? bracketedAddress(trimmed.slice(open)) : null;
+			if (address) return { name: name.trim() || null, address: address.trim() };
+		}
 	}
 
 	return { name: null, address: trimmed };

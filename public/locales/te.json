@@ -280,6 +280,7 @@
 	"compose.reviewSend": "పంపడాన్ని సమీక్షించండి",
 	"compose.send": "పంపండి",
 	"compose.attachTooltip": "ఫైళ్లను అటాచ్ చేయండి (మొత్తం {max} MB వరకు). 3 MB కంటే పెద్ద ఫైళ్లు 30 రోజుల R2 డౌన్‌లోడ్ లింక్‌లుగా పంపబడతాయి.",
+	"compose.attachTooltipDirect": "ఫైళ్లను అటాచ్ చేయండి (మొత్తం {max} MB వరకు).",
 	"compose.attachFiles": "ఫైళ్లను అటాచ్ చేయండి",
 	"compose.trackOpens": "చదివిన రసీదు",
 	"followUp.remindMe": "సమాధానం రాకపోతే గుర్తు చేయి",

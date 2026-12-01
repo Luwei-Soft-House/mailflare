@@ -79,7 +79,7 @@ export function ComposeForm({
 	const [attachments, setAttachments] = useState<ComposeAttachment[]>([]);
 	// Attachments the draft already holds server-side (a forwarded message's files).
 	const [storedAttachments, setStoredAttachments] = useState<ComposeStoredAttachment[]>([]);
-	const [attachmentPolicy, setAttachmentPolicy] = useState<ComposeAttachmentPolicy>({ maxMb: 25, cloudThresholdBytes: 3_000_000 });
+	const [attachmentPolicy, setAttachmentPolicy] = useState<ComposeAttachmentPolicy>({ maxMb: 25, linkThresholdBytes: 3_000_000 });
 	const [draggingFiles, setDraggingFiles] = useState(false);
 	const [modalMode, setModalMode] = useState(false);
 	const [minimized, setMinimized] = useState(false);
@@ -143,13 +143,18 @@ export function ComposeForm({
 		if (!selectedMailbox && mailboxes.length === 1) setSelectedMailbox(mailboxes[0]);
 	}, [mailboxes, selectedMailbox, setSelectedMailbox]);
 
+	// The rules follow the sending mailbox: a Google-linked one attaches like Gmail does,
+	// a Cloudflare domain turns files over 3 MB into download links. Until the answer
+	// arrives the stricter Cloudflare rule stands, so the warning is never missing.
+	const policyMailboxId = selectedMailbox?.id ?? "";
 	useEffect(() => {
 		let active = true;
-		void authFetch("/api/attachment-policy", { cache: "no-store" }).then(async (response) => {
+		const query = policyMailboxId ? `?${new URLSearchParams({ mailboxId: policyMailboxId, from: selectedFrom ?? "" })}` : "";
+		void authFetch(`/api/attachment-policy${query}`, { cache: "no-store" }).then(async (response) => {
 			if (response.ok && active) setAttachmentPolicy((await response.json()) as ComposeAttachmentPolicy);
 		}).catch(() => {});
 		return () => { active = false; };
-	}, []);
+	}, [policyMailboxId, selectedFrom]);
 
 	const senderAddresses = useMemo(() => {
 		if (!selectedMailbox) return [];
@@ -772,7 +777,9 @@ export function ComposeForm({
 				</div>
 			))}
 		</div>
-		<p className="px-3 pb-2 text-xs text-amber-700">{[...attachments.map((item) => item.file.size), ...storedAttachments.map((item) => item.size)].some((size) => size > attachmentPolicy.cloudThresholdBytes) ? t("compose.cloudWarning.will") : t("compose.cloudWarning.may")}</p>
+		{attachmentPolicy.linkThresholdBytes !== null && (
+			<p className="px-3 pb-2 text-xs text-amber-700">{[...attachments.map((item) => item.file.size), ...storedAttachments.map((item) => item.size)].some((size) => size > attachmentPolicy.linkThresholdBytes!) ? t("compose.cloudWarning.will") : t("compose.cloudWarning.may")}</p>
+		)}
 		</div>
 	);
 
@@ -963,7 +970,7 @@ export function ComposeForm({
 								className="hidden"
 								onChange={(event) => addAttachments(event.target.files)}
 							/>
-							<Tooltip label={t("compose.attachTooltip", { max: attachmentPolicy.maxMb })}>
+							<Tooltip label={t(attachmentPolicy.linkThresholdBytes === null ? "compose.attachTooltipDirect" : "compose.attachTooltip", { max: attachmentPolicy.maxMb })}>
 								<button
 									type="button"
 									aria-label={t("compose.attachFiles")}

@@ -280,6 +280,7 @@
 	"compose.reviewSend": "Controleren en verzenden",
 	"compose.send": "Verzenden",
 	"compose.attachTooltip": "Bestanden bijvoegen (tot {max} MB in totaal). Bestanden groter dan 3 MB worden verzonden als R2-downloadlinks die 30 dagen geldig zijn.",
+	"compose.attachTooltipDirect": "Bestanden bijvoegen (tot {max} MB in totaal).",
 	"compose.attachFiles": "Bestanden bijvoegen",
 	"compose.trackOpens": "Leesbevestiging",
 	"followUp.remindMe": "Herinner me zonder antwoord",

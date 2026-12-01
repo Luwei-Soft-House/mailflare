@@ -280,6 +280,7 @@
 	"compose.reviewSend": "Duba kuma aika",
 	"compose.send": "Aika",
 	"compose.attachTooltip": "Haɗa fayiloli (har zuwa {max} MB gaba ɗaya). Ana aika fayilolin da suka wuce 3 MB a matsayin hanyoyin sauke R2 masu aiki na kwana 30.",
+	"compose.attachTooltipDirect": "Haɗa fayiloli (har zuwa {max} MB gaba ɗaya).",
 	"compose.attachFiles": "Haɗa fayiloli",
 	"compose.trackOpens": "Rasidin karantawa",
 	"followUp.remindMe": "Tunatar da ni idan ba amsa",
