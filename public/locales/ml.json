@@ -280,6 +280,7 @@
 	"compose.reviewSend": "അവലോകനം ചെയ്ത് അയയ്ക്കുക",
 	"compose.send": "അയയ്ക്കുക",
 	"compose.attachTooltip": "ഫയലുകൾ അറ്റാച്ച് ചെയ്യുക (ആകെ {max} MB വരെ). 3 MB ൽ കൂടുതലുള്ള ഫയലുകൾ 30 ദിവസം സാധുവായ R2 ഡൗൺലോഡ് ലിങ്കുകളായി അയയ്ക്കുന്നു.",
+	"compose.attachTooltipDirect": "ഫയലുകൾ അറ്റാച്ച് ചെയ്യുക (ആകെ {max} MB വരെ).",
 	"compose.attachFiles": "ഫയലുകൾ അറ്റാച്ച് ചെയ്യുക",
 	"compose.trackOpens": "വായന രസീത്",
 	"followUp.remindMe": "മറുപടി ഇല്ലെങ്കിൽ ഓർമ്മിപ്പിക്കുക",

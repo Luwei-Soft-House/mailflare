@@ -280,6 +280,7 @@
 	"compose.reviewSend": "Versand prüfen",
 	"compose.send": "Senden",
 	"compose.attachTooltip": "Dateien anhängen (insgesamt bis zu {max} MB). Dateien über 3 MB werden als 30 Tage gültige R2-Download-Links gesendet.",
+	"compose.attachTooltipDirect": "Dateien anhängen (insgesamt bis zu {max} MB).",
 	"compose.attachFiles": "Dateien anhängen",
 	"compose.trackOpens": "Lesebestätigung",
 	"followUp.remindMe": "Erinnern, falls keine Antwort",

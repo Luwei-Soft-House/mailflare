@@ -285,6 +285,7 @@
 	"compose.reviewSend": "Vérifier l'envoi",
 	"compose.send": "Envoyer",
 	"compose.attachTooltip": "Joindre des fichiers (jusqu'à {max} Mo au total). Les fichiers de plus de 3 Mo sont envoyés sous forme de liens de téléchargement R2 valables 30 jours.",
+	"compose.attachTooltipDirect": "Joindre des fichiers (jusqu'à {max} Mo au total).",
 	"compose.attachFiles": "Joindre des fichiers",
 	"compose.trackOpens": "Accusé de lecture",
 	"followUp.remindMe": "Me le rappeler sans réponse",

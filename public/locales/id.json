@@ -275,6 +275,7 @@
 	"compose.reviewSend": "Tinjau pengiriman",
 	"compose.send": "Kirim",
 	"compose.attachTooltip": "Lampirkan file (total hingga {max} MB). File di atas 3 MB dikirim sebagai tautan unduhan R2 yang berlaku 30 hari.",
+	"compose.attachTooltipDirect": "Lampirkan file (total hingga {max} MB).",
 	"compose.attachFiles": "Lampirkan file",
 	"compose.trackOpens": "Tanda terbaca",
 	"followUp.remindMe": "Ingatkan jika tidak dibalas",

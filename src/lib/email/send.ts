@@ -14,7 +14,8 @@ import type { AttachmentContent } from "@/lib/email/attachment-types";
 import { getOutboundAttachmentMaxMb } from "@/lib/email/attachment-policy";
 import { getOutboundProviderConfig, sendThroughProvider } from "@/lib/email/outbound-provider";
 import { resolveMailboxOutboundProvider } from "@/lib/gmail/outbound";
-import { prepareCloudflareAttachments } from "@/lib/email/cloud-attachment-utils";
+import { prepareOutboundAttachments } from "@/lib/email/cloud-attachment-utils";
+import { directAttachmentLimits } from "@/lib/email/attachment-limits-utils";
 import { ensureTrackingToken, getTrackingHostForSender } from "@/lib/tracking/open-tracking";
 import { setFollowUp } from "@/lib/follow-ups/service";
 import { buildTrackingPixelUrl, injectTrackingPixel, resolveTrackingOrigin } from "@/lib/tracking/open-tracking-utils";
@@ -208,17 +209,15 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 	const toAddr = joinEmailAddressList(to);
 	try {
 		const provider = await resolveMailboxOutboundProvider(env, { mailboxId, from, inReplyTo: input.inReplyTo }, getOutboundProviderConfig);
-		// Cloudflare's 5 MiB cap forces big files into download links; Resend takes
-		// the attachments directly (the admin's outgoing limit still applies).
-		const prepared = provider.provider === "cloudflare"
-			? await prepareCloudflareAttachments(env, attachments, {
-				subject: input.subject,
-				html: input.html,
-				text: input.text,
-				headers,
-				publicOrigin: input.publicOrigin,
-			})
-			: { attachments, html: input.html, text: input.text };
+		// Each provider takes attachments up to its own cap (Cloudflare 5 MiB, Gmail 25 MB,
+		// Resend and SES 40 MB); what does not fit goes out as 30-day download links.
+		const prepared = await prepareOutboundAttachments(env, attachments, {
+			subject: input.subject,
+			html: input.html,
+			text: input.text,
+			headers,
+			publicOrigin: input.publicOrigin,
+		}, directAttachmentLimits(provider.provider));
 		if (prepared.text !== input.text || prepared.html !== input.html) {
 			await db.update(messages).set({ textBody: prepared.text ?? null, htmlBody: prepared.html ?? null }).where(eq(messages.id, messageId));
 		}

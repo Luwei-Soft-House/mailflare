@@ -279,6 +279,7 @@
 	"compose.reviewSend": "ตรวจทานและส่ง",
 	"compose.send": "ส่ง",
 	"compose.attachTooltip": "แนบไฟล์ (รวมสูงสุด {max} MB) ไฟล์ที่เกิน 3 MB จะถูกส่งเป็นลิงก์ดาวน์โหลด R2 ที่ใช้ได้ 30 วัน",
+	"compose.attachTooltipDirect": "แนบไฟล์ (รวมสูงสุด {max} MB)",
 	"compose.attachFiles": "แนบไฟล์",
 	"compose.trackOpens": "การแจ้งเตือนการอ่าน",
 	"followUp.remindMe": "เตือนถ้าไม่มีการตอบกลับ",

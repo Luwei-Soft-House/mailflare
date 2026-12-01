@@ -280,6 +280,7 @@
 	"compose.reviewSend": "পাঠানো পর্যালোচনা করুন",
 	"compose.send": "পাঠান",
 	"compose.attachTooltip": "ফাইল সংযুক্ত করুন (মোট {max} MB পর্যন্ত)। ৩ MB-এর বেশি ফাইল ৩০ দিন মেয়াদি R2 ডাউনলোড লিঙ্ক হিসেবে পাঠানো হয়।",
+	"compose.attachTooltipDirect": "ফাইল সংযুক্ত করুন (মোট {max} MB পর্যন্ত)।",
 	"compose.attachFiles": "ফাইল সংযুক্ত করুন",
 	"compose.trackOpens": "পঠন রসিদ",
 	"followUp.remindMe": "উত্তর না এলে মনে করিয়ে দিন",

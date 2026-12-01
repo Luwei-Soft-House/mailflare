@@ -280,6 +280,7 @@
 	"compose.reviewSend": "ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಕಳುಹಿಸಿ",
 	"compose.send": "ಕಳುಹಿಸಿ",
 	"compose.attachTooltip": "ಫೈಲ್‌ಗಳನ್ನು ಲಗತ್ತಿಸಿ (ಒಟ್ಟು {max} MB ವರೆಗೆ). 3 MB ಗಿಂತ ದೊಡ್ಡ ಫೈಲ್‌ಗಳನ್ನು 30 ದಿನಗಳ ಮಾನ್ಯತೆಯ R2 ಡೌನ್‌ಲೋಡ್ ಲಿಂಕ್‌ಗಳಾಗಿ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.",
+	"compose.attachTooltipDirect": "ಫೈಲ್‌ಗಳನ್ನು ಲಗತ್ತಿಸಿ (ಒಟ್ಟು {max} MB ವರೆಗೆ).",
 	"compose.attachFiles": "ಫೈಲ್‌ಗಳನ್ನು ಲಗತ್ತಿಸಿ",
 	"compose.trackOpens": "ಓದಿದ ರಸೀದಿ",
 	"followUp.remindMe": "ಉತ್ತರ ಬರದಿದ್ದರೆ ನೆನಪಿಸಿ",

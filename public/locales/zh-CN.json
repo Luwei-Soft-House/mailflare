@@ -275,6 +275,7 @@
 	"compose.reviewSend": "审阅并发送",
 	"compose.send": "发送",
 	"compose.attachTooltip": "添加附件（总计最大 {max} MB）。超过 3 MB 的文件将以 30 天有效的 R2 下载链接发送。",
+	"compose.attachTooltipDirect": "添加附件（总计最大 {max} MB）。",
 	"compose.attachFiles": "添加附件",
 	"compose.trackOpens": "已读回执",
 	"followUp.remindMe": "无人回复时提醒我",

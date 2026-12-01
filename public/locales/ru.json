@@ -290,6 +290,7 @@
 	"compose.reviewSend": "Проверить отправку",
 	"compose.send": "Отправить",
 	"compose.attachTooltip": "Прикрепить файлы (всего до {max} МБ). Файлы размером более 3 МБ отправляются в виде ссылок для скачивания R2, действующих 30 дней.",
+	"compose.attachTooltipDirect": "Прикрепить файлы (всего до {max} МБ).",
 	"compose.attachFiles": "Прикрепить файлы",
 	"compose.trackOpens": "Отслеживание прочтения",
 	"followUp.remindMe": "Напомнить, если нет ответа",

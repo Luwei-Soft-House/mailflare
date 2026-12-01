@@ -285,6 +285,7 @@
 	"compose.reviewSend": "Rivedi e invia",
 	"compose.send": "Invia",
 	"compose.attachTooltip": "Allega file (fino a {max} MB in totale). I file oltre 3 MB vengono inviati come link di download R2 validi 30 giorni.",
+	"compose.attachTooltipDirect": "Allega file (fino a {max} MB in totale).",
 	"compose.attachFiles": "Allega file",
 	"compose.trackOpens": "Conferma di lettura",
 	"followUp.remindMe": "Ricordamelo se non rispondono",
