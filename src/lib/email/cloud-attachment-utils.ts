@@ -1,5 +1,5 @@
 import type { AttachmentContent } from "./attachment-types";
-import { encodedAttachmentBytes, type DirectAttachmentLimits } from "./attachment-limits-utils";
+import { base64MimeBytes, encodedAttachmentBytes, type DirectAttachmentLimits } from "./attachment-limits-utils";
 import { getOrCreateSharedAttachmentUrl } from "@/lib/email/shared-attachments";
 
 const MIME_SAFETY_MARGIN_BYTES = 256 * 1024;
@@ -25,7 +25,9 @@ export async function prepareOutboundAttachments(
 ): Promise<{ attachments: AttachmentContent[]; html?: string; text?: string }> {
 	const encoder = new TextEncoder();
 	const budget = limits.messageBytes - MIME_SAFETY_MARGIN_BYTES;
-	let estimatedSize = encoder.encode(message.subject + (message.html ?? "") + (message.text ?? "") + JSON.stringify(message.headers)).byteLength + 8192;
+	// Bodies go out base64-encoded too (Gmail's raw MIME does that), so count them encoded.
+	const bodyBytes = encoder.encode(message.html ?? "").byteLength + encoder.encode(message.text ?? "").byteLength;
+	let estimatedSize = base64MimeBytes(bodyBytes) + encoder.encode(message.subject + JSON.stringify(message.headers)).byteLength + 8192;
 	let directBytes = 0;
 	const direct: AttachmentContent[] = [];
 	const linked: { filename: string; size: number; url: string }[] = [];
@@ -52,7 +54,7 @@ export async function prepareOutboundAttachments(
 	const htmlLinks = linked.map((file) => `<li>${escapeHtml(file.filename)} (${formatMegabytes(file.size)}): <a href="${escapeHtml(file.url)}">Baixar arquivo</a></li>`).join("");
 	const text = [message.text?.trim(), intro, textLinks].filter(Boolean).join("\n\n");
 	const html = `${message.html ?? ""}<div><p>${escapeHtml(intro)}</p><ul>${htmlLinks}</ul></div>`;
-	if (estimatedSize + encoder.encode(textLinks + htmlLinks + intro + intro).byteLength + 4096 > budget) {
+	if (estimatedSize + base64MimeBytes(encoder.encode(textLinks + htmlLinks + intro + intro).byteLength) + 4096 > budget) {
 		throw new Error("Message exceeds the sending provider's size limit even with download links");
 	}
 	return { attachments: direct, html, text };

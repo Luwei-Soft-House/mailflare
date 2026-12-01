@@ -79,7 +79,7 @@ export function ComposeForm({
 	const [attachments, setAttachments] = useState<ComposeAttachment[]>([]);
 	// Attachments the draft already holds server-side (a forwarded message's files).
 	const [storedAttachments, setStoredAttachments] = useState<ComposeStoredAttachment[]>([]);
-	const [attachmentPolicy, setAttachmentPolicy] = useState<ComposeAttachmentPolicy>({ maxMb: 25, linkThresholdBytes: null });
+	const [attachmentPolicy, setAttachmentPolicy] = useState<ComposeAttachmentPolicy>({ maxMb: 25, linkThresholdBytes: 3_000_000 });
 	const [draggingFiles, setDraggingFiles] = useState(false);
 	const [modalMode, setModalMode] = useState(false);
 	const [minimized, setMinimized] = useState(false);
@@ -144,7 +144,8 @@ export function ComposeForm({
 	}, [mailboxes, selectedMailbox, setSelectedMailbox]);
 
 	// The rules follow the sending mailbox: a Google-linked one attaches like Gmail does,
-	// a Cloudflare domain turns files over 3 MB into download links.
+	// a Cloudflare domain turns files over 3 MB into download links. Until the answer
+	// arrives the stricter Cloudflare rule stands, so the warning is never missing.
 	const policyMailboxId = selectedMailbox?.id ?? "";
 	useEffect(() => {
 		let active = true;

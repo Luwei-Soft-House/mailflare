@@ -56,3 +56,12 @@ test("the composer only warns where files can become links", () => {
 	assert.ok(limits.directFileThresholdBytes(limits.directAttachmentLimits("resend")) >= 25 * MB);
 	assert.ok(limits.directFileThresholdBytes(limits.directAttachmentLimits("ses")) >= 25 * MB);
 });
+
+test("large bodies count encoded, so a near-limit Gmail message turns an attachment into a link", async () => {
+	const body = "x".repeat(1_000_000);
+	const result = await prepareOutboundAttachments({}, [file("a.pdf", 24.9 * MB)], { ...message, html: body, text: body }, limits.directAttachmentLimits("gmail"));
+	// 2 MB of body is ~2.7 MB encoded; with the 24.9 MB file (~33.9 MB encoded) it passes 35 MiB.
+	assert.equal(result.attachments.length, 0);
+	assert.match(result.html, /att_a\.pdf/);
+	assert.ok(limits.base64MimeBytes(57) === 76 + 2, "a full line carries its CRLF");
+});

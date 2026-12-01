@@ -27,9 +27,15 @@ export function directAttachmentLimits(provider: OutboundProviderConfig["provide
 	return DIRECT_ATTACHMENT_LIMITS[provider] ?? DIRECT_ATTACHMENT_LIMITS.cloudflare;
 }
 
-/** Bytes of base64 for a file, with room for its MIME part headers. */
+/** Bytes of base64 for `size` bytes, wrapped at 76 characters per CRLF line as MIME writes it. */
+export function base64MimeBytes(size: number): number {
+	const encoded = Math.ceil(size / 3) * 4;
+	return encoded + Math.ceil(encoded / 76) * 2;
+}
+
+/** Bytes a file takes in the message: wrapped base64 plus room for its MIME part headers. */
 export function encodedAttachmentBytes(size: number): number {
-	return Math.ceil(size / 3) * 4 + 2048;
+	return base64MimeBytes(size) + 2048;
 }
 
 /**
@@ -37,6 +43,6 @@ export function encodedAttachmentBytes(size: number): number {
  * warning: below it a file is attached, above it it becomes a link.
  */
 export function directFileThresholdBytes(limits: DirectAttachmentLimits): number {
-	const byMessage = Math.floor(((limits.messageBytes - 256 * 1024 - 64 * 1024) * 3) / 4);
+	const byMessage = Math.floor(((limits.messageBytes - 256 * 1024 - 64 * 1024) * 3 * 76) / (4 * 78));
 	return Math.min(limits.perFileBytes, limits.totalBytes, byMessage);
 }
