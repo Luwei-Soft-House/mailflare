@@ -11,6 +11,10 @@ import { getHomeBranding } from "./home-server-utils";
 import { HomeAuthProvider } from "./home-auth";
 import { HomeHeaderActions } from "./home-header-actions";
 import { HomeHeroActions } from "./home-hero-actions";
+import { headers } from "next/headers";
+import { LuweiLanding } from "@/components/desktop/luwei-landing";
+import { detectDesktopPlatform, isArmLinux } from "@/lib/desktop/download-utils";
+import { getDesktopDownloads } from "@/lib/desktop/releases";
 
 export const dynamic = "force-dynamic";
 
@@ -33,8 +37,19 @@ export default async function HomePage() {
   ]);
   // Signed-in users skip the landing page; the inbox restores their last-used mailbox.
   if (sessionUser && !sessionUser.disabled) redirect("/inbox");
-  // Luwei Mail é corporativo: sem vitrine pública; quem não está logado vai direto para a entrada.
-  if (LUWEI_CORPORATE_INSTALL) redirect("/login");
+  // Luwei Mail: landing própria com entrada (login) e download do app desktop.
+  if (LUWEI_CORPORATE_INSTALL) {
+    const [downloads, requestHeaders] = await Promise.all([getDesktopDownloads(), headers()]);
+    return (
+      <LuweiLanding
+        appName={branding.appName}
+        iconSrc={branding.hasCustomIcon ? "/api/branding/icon" : "/icon-96.png"}
+        downloads={downloads}
+        suggested={detectDesktopPlatform(requestHeaders.get("user-agent"))}
+        armLinux={isArmLinux(requestHeaders.get("user-agent"))}
+      />
+    );
+  }
 
   // Render the signed-in account from the server response so the header does not
   // wait for hydration and an /api/auth/me round trip before showing it.

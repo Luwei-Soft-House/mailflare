@@ -2,6 +2,13 @@
 
 App instalável que abre o **https://mail.luwei.com.br** numa janela própria. Código em `desktop/` (Electron), publicação em `.github/workflows/desktop.yml`.
 
+## Links para a equipe
+
+- Página de download: **https://mail.luwei.com.br/download** (a landing `https://mail.luwei.com.br` também tem a seção "Baixe o app").
+- Diretos: `/download/windows`, `/download/mac`, `/download/linux`, `/download/linux-deb`.
+
+A versão, a data e o tamanho de cada instalador vêm do `latest*.yml` da Release mais recente (`src/lib/desktop/releases.ts`, cache de 5 minutos): publicar uma versão nova atualiza a página e os links sozinha.
+
 ## Por que é igual ao web
 
 A interface **é** o web app de produção, carregado ao vivo — não existe uma segunda cópia da UI. Login (e-mail e senha, MFA, chave de acesso), caixas, agenda, drive e configurações são exatamente os do navegador, e todo deploy de `publicacao.yml` chega ao desktop na hora, sem nova versão do app.
