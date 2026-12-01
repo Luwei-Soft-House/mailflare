@@ -9,7 +9,7 @@ import { getAuthorizedSenderAddress } from "@/lib/email/sender";
 import { getEmailAddressList, joinEmailAddressList, splitEmailAddressList } from "@/lib/email/address";
 import { formatMessageIdHeader, normalizeMessageId, parseMessageIdList } from "@/lib/email/threading";
 import { createAuditLog } from "@/lib/mailboxes/audit";
-import { loadMessageAttachmentContents, storeMessageAttachments, validateAttachments } from "@/lib/email/attachments";
+import { attachmentSize, loadAttachmentContent, loadMessageAttachmentContents, storeMessageAttachments, validateAttachments } from "@/lib/email/attachments";
 import type { AttachmentContent } from "@/lib/email/attachment-types";
 import { getOutboundAttachmentMaxMb } from "@/lib/email/attachment-policy";
 import { getOutboundProviderConfig, sendThroughProvider } from "@/lib/email/outbound-provider";
@@ -91,8 +91,8 @@ export async function sendEmail(
 	validateAttachments(attachments);
 	const maxAttachmentMb = await getOutboundAttachmentMaxMb(env);
 	const maxAttachmentBytes = maxAttachmentMb * 1_000_000;
-	if (attachments.some((attachment) => attachment.content.byteLength > maxAttachmentBytes) ||
-		attachments.reduce((total, attachment) => total + attachment.content.byteLength, 0) > maxAttachmentBytes) {
+	if (attachments.some((attachment) => attachmentSize(attachment) > maxAttachmentBytes) ||
+		attachments.reduce((total, attachment) => total + attachmentSize(attachment), 0) > maxAttachmentBytes) {
 		throw new Error(`Attachments exceed the administrator's ${maxAttachmentMb} MB outgoing limit`);
 	}
 	if (input.subject.length > 998) throw new Error("Subject exceeds Cloudflare's 998-character limit");
@@ -149,7 +149,7 @@ export async function sendEmail(
 	});
 	try {
 		const stored = await storeMessageAttachments(env, messageId, attachments);
-		stored.forEach((attachment, index) => { attachments[index].storageId = attachment.id; });
+		stored.forEach((attachment, index) => { attachments[index].storageId = attachment.id; attachments[index].r2Key = attachment.r2Key; });
 	} catch (error) {
 		await db.delete(messages).where(eq(messages.id, messageId));
 		throw error;
@@ -218,6 +218,8 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 			headers,
 			publicOrigin: input.publicOrigin,
 		}, directAttachmentLimits(provider.provider));
+		// Only what goes out attached is read into memory; linked files stay in the bucket.
+		const direct = await Promise.all(prepared.attachments.map((attachment) => loadAttachmentContent(env, attachment)));
 		if (prepared.text !== input.text || prepared.html !== input.html) {
 			await db.update(messages).set({ textBody: prepared.text ?? null, htmlBody: prepared.html ?? null }).where(eq(messages.id, messageId));
 		}
@@ -234,7 +236,7 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 				headers,
 				html,
 				text: prepared.text,
-				attachments: prepared.attachments.map((attachment) => ({
+				attachments: direct.map((attachment) => ({
 					filename: attachment.filename,
 					type: attachment.type,
 					content: attachment.content,
@@ -405,7 +407,7 @@ export async function sendScheduledMessageNow(env: CloudflareEnv, messageId: str
 	if (!job) return false;
 	const delivery = deliveryFromJob(job.id, messageId, job.payload);
 	// Load first: a failure here must leave the job queued so the scheduled send can retry.
-	delivery.attachments = await loadMessageAttachmentContents(env, messageId);
+	delivery.attachments = await loadMessageAttachmentContents(env, messageId, { contents: false });
 	const claimed = await claimJob(db, job.id);
 	if (!claimed.length) return false;
 	await deliverEmail(env, delivery);
@@ -441,6 +443,6 @@ export async function processOutboundQueue(
 		if (current?.status === "queued") await processOutboundQueue(env, payload);
 		return;
 	}
-	delivery.attachments = await loadMessageAttachmentContents(env, payload.messageId);
+	delivery.attachments = await loadMessageAttachmentContents(env, payload.messageId, { contents: false });
 	await deliverEmail(env, delivery);
 }

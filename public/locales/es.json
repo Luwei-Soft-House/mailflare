@@ -1027,7 +1027,7 @@
 	"general.description": "Define límites para el correo saliente.",
 	"general.attachments": "Archivos adjuntos",
 	"general.maxAttachments": "Máximo de archivos adjuntos por correo (MB)",
-	"general.appliesTo": "Se aplica a cada archivo y a todos los archivos combinados. Máximo: 25 MB; hasta 10 archivos.",
+	"general.appliesTo": "Se aplica a cada archivo y a todos los archivos combinados. Máximo: 50 MB; hasta 10 archivos.",
 	"general.cloudflareLimit": "Cloudflare Email Sending limita el correo completo, incluidos los archivos adjuntos y la codificación, a 5 MiB para destinatarios en general. La excepción de 25 MiB solo se aplica a las direcciones de destino verificadas.",
 	"general.largeFiles": "Los archivos de más de 3 MB, y los archivos más pequeños que harían que el correo superase el límite de 5 MiB de Cloudflare, se almacenan en R2 y se envían como enlaces de descarga. Los enlaces caducan a los 30 días. Cualquiera que tenga un enlace puede descargar el archivo hasta que caduque. Define APP_URL con tu dirección HTTPS pública al enviar mediante la API o flujos en segundo plano.",
 	"general.drive": "Almacenamiento de Drive",

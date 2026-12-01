@@ -12,9 +12,12 @@ import type {
 	StoredAttachment,
 } from "./attachment-types";
 import { deleteUnreferencedObjects } from "@/lib/drive/shared-objects";
+import { attachmentSize } from "./attachment-limits-utils";
 
-export const MAX_ATTACHMENT_SIZE = 25_000_000;
-export const MAX_TOTAL_ATTACHMENT_SIZE = 25_000_000;
+export { attachmentSize };
+
+export const MAX_ATTACHMENT_SIZE = 50_000_000;
+export const MAX_TOTAL_ATTACHMENT_SIZE = 50_000_000;
 export const MAX_ATTACHMENT_COUNT = 10;
 
 export function decodeBase64Content(content: string): ArrayBuffer {
@@ -58,15 +61,15 @@ export function validateAttachments(attachments: AttachmentContent[]): void {
 
 	let totalSize = 0;
 	for (const attachment of attachments) {
-		const size = attachment.content.byteLength;
+		const size = attachmentSize(attachment);
 		if (size > MAX_ATTACHMENT_SIZE) {
-			throw new Error(`${attachment.filename} exceeds the 25 MB attachment limit`);
+			throw new Error(`${attachment.filename} exceeds the ${MAX_ATTACHMENT_SIZE / 1_000_000} MB attachment limit`);
 		}
 		totalSize += size;
 	}
 
 	if (totalSize > MAX_TOTAL_ATTACHMENT_SIZE) {
-		throw new Error("Attachments exceed the 25 MB total limit");
+		throw new Error(`Attachments exceed the ${MAX_TOTAL_ATTACHMENT_SIZE / 1_000_000} MB total limit`);
 	}
 }
 
@@ -87,7 +90,11 @@ export async function storeMessageAttachments(
 			const r2Key = `attachments/${messageId}/${id}/${filename}`;
 			const disposition = attachment.disposition ?? "attachment";
 
-			await env.BUCKET.put(r2Key, attachment.content, {
+			const size = attachmentSize(attachment);
+			// A file still in the bucket is copied object to object, streamed, never loaded.
+			const body = attachment.deferred ? (await env.BUCKET.get(attachment.r2Key ?? ""))?.body : attachment.content;
+			if (!body) throw new Error(`${filename} is no longer in storage`);
+			await env.BUCKET.put(r2Key, body, {
 				httpMetadata: { contentType: attachment.type },
 				customMetadata: { filename, messageId },
 			});
@@ -96,7 +103,7 @@ export async function storeMessageAttachments(
 				messageId,
 				filename,
 				type: attachment.type,
-				size: attachment.content.byteLength,
+				size,
 				disposition,
 				contentId: attachment.contentId ?? null,
 				r2Key,
@@ -106,7 +113,7 @@ export async function storeMessageAttachments(
 				messageId,
 				filename,
 				contentType: attachment.type,
-				size: attachment.content.byteLength,
+				size,
 				disposition,
 				contentId: attachment.contentId ?? null,
 				r2Key,
@@ -166,14 +173,33 @@ export async function copyMessageAttachments(
 }
 
 /** Attachments with their bytes, for handing a draft's files to the send path. */
+/**
+ * A message's attachments. With `contents: false` only their metadata is read and the bytes
+ * stay in the bucket (`deferred`); `loadAttachmentContent` brings in the ones that are sent.
+ */
 export async function loadMessageAttachmentContents(
 	env: CloudflareEnv,
 	messageId: string,
+	options: { contents?: boolean } = {},
 ): Promise<AttachmentContent[]> {
 	const db = getDb(env);
 	const rows = await db.select().from(messageAttachments).where(and(eq(messageAttachments.messageId, messageId), isNull(messageAttachments.trashedAt)));
 	const result: AttachmentContent[] = [];
 	for (const row of rows) {
+		if (options.contents === false) {
+			result.push({
+				storageId: row.id,
+				filename: row.filename,
+				type: row.contentType,
+				content: new ArrayBuffer(0),
+				size: row.size,
+				r2Key: row.r2Key,
+				deferred: true,
+				disposition: row.disposition as "attachment" | "inline",
+				contentId: row.contentId,
+			});
+			continue;
+		}
 		const object = await env.BUCKET.get(row.r2Key);
 		if (!object) continue;
 		result.push({
@@ -186,6 +212,44 @@ export async function loadMessageAttachmentContents(
 		});
 	}
 	return result;
+}
+
+/** The attachment with its bytes in memory, read from the bucket when it was deferred. */
+export async function loadAttachmentContent(env: CloudflareEnv, attachment: AttachmentContent): Promise<AttachmentContent> {
+	if (!attachment.deferred) return attachment;
+	const object = attachment.r2Key ? await env.BUCKET.get(attachment.r2Key) : null;
+	if (!object) throw new Error(`${attachment.filename} is no longer in storage`);
+	return { ...attachment, content: await object.arrayBuffer(), deferred: false };
+}
+
+/**
+ * Stores one draft file sent as the raw request body, streamed into the bucket so a 50 MB
+ * upload is never held in Worker memory. `size` is the declared Content-Length.
+ */
+export async function storeStreamedAttachment(
+	env: CloudflareEnv,
+	messageId: string,
+	file: { filename: string; type: string; size: number; body: ReadableStream },
+): Promise<StoredAttachment> {
+	const id = newId("att");
+	const filename = sanitizeFilename(file.filename);
+	const r2Key = `attachments/${messageId}/${id}/${filename}`;
+	const object = await env.BUCKET.put(r2Key, file.body, {
+		httpMetadata: { contentType: file.type },
+		customMetadata: { filename, messageId },
+	});
+	const size = object?.size ?? file.size;
+	if (size !== file.size) {
+		await env.BUCKET.delete(r2Key);
+		throw new Error("The upload ended before the whole file arrived");
+	}
+	try {
+		await getDb(env).insert(messageAttachments).values({ id, messageId, filename, contentType: file.type, size, disposition: "attachment", contentId: null, r2Key });
+	} catch (error) {
+		await env.BUCKET.delete(r2Key);
+		throw error;
+	}
+	return { id, messageId, filename, type: file.type, size, disposition: "attachment", contentId: null, r2Key };
 }
 
 /** Remove one attachment (row and object). Returns false when it is not on that message. */

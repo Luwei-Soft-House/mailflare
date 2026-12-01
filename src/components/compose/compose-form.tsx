@@ -24,7 +24,7 @@ import { useTrackOpens } from "./use-track-opens";
 import { FollowUpMenu } from "@/components/follow-ups/follow-up-menu";
 import { followUpOptionKey } from "@/components/follow-ups/follow-up-client-utils";
 import { formatScheduledSendTime } from "@/components/messages/scheduled-send-utils";
-import { buildSendFormData, fetchDraft, formatAttachmentSize } from "./utils";
+import { buildSendFormData, fetchDraft, formatAttachmentSize, uploadDraftFiles } from "./utils";
 import { RecipientInput } from "./recipient-input";
 import { RichTextEditor } from "./rich-text-editor";
 import { ScheduleSendMenu } from "./schedule-send-menu";
@@ -306,18 +306,15 @@ export function ComposeForm({
 				setDraftId(data.draft.id);
 				const pending = attachments.filter((attachment) => !uploadedFiles.current.has(attachment.file) && !rejectedFiles.current.has(attachment.file));
 				if (agentRevisionRef.current !== null || pending.length === 0) return;
-				const form = new FormData();
-				for (const attachment of pending) form.append("attachments", attachment.file);
-				const uploaded = await authFetch(`/api/drafts/${data.draft.id}/attachments`, { method: "POST", body: form });
-				const result = (await uploaded.json()) as { attachments?: ComposeStoredAttachment[]; error?: string };
-				if (!uploaded.ok) {
-					for (const attachment of pending) rejectedFiles.current.add(attachment.file);
-					setToast({ type: "error", message: result.error || t("compose.error.draftAttachments") });
-					return;
-				}
-				for (const attachment of pending) uploadedFiles.current.add(attachment.file);
-				setStoredAttachments((current) => [...current, ...(result.attachments ?? [])]);
+				// Each file streams to storage on its own, so even 50 MB never fills the server's memory.
+				const result = await uploadDraftFiles(data.draft.id, pending.map((attachment) => attachment.file), authFetch);
+				for (const file of result.uploaded) uploadedFiles.current.add(file);
+				if (result.attachments.length) setStoredAttachments((current) => [...current, ...result.attachments]);
 				setAttachments((current) => current.filter((attachment) => !uploadedFiles.current.has(attachment.file)));
+				if (result.error) {
+					for (const attachment of pending) if (!uploadedFiles.current.has(attachment.file)) rejectedFiles.current.add(attachment.file);
+					setToast({ type: "error", message: result.error || t("compose.error.draftAttachments") });
+				}
 			}).catch(() => {});
 			saveQueue.current = run;
 			return run;
@@ -361,8 +358,12 @@ export function ComposeForm({
 		// Otherwise a debounced PATCH can invalidate the approval snapshot.
 		if (draftId && agentRevision !== null) reviewInProgressRef.current = true;
 		if (saveTimer.current) clearTimeout(saveTimer.current);
+		const flush = pendingSave.current;
 		pendingSave.current = null;
 		setLoading(true);
+		// Files go to the draft before sending, streamed one by one; the send then carries
+		// only the draft id. An AI draft is frozen for review, so it is not saved here.
+		if (flush && !(draftId && agentRevision !== null)) await flush();
 		await saveQueue.current;
 		const currentDraftId = draftIdRef.current;
 		const unsentAttachments = attachments.filter((attachment) => !uploadedFiles.current.has(attachment.file));
@@ -371,13 +372,11 @@ export function ComposeForm({
 			try {
 				if (saveTimer.current) clearTimeout(saveTimer.current);
 				if (attachments.length > 0) {
-					const form = new FormData();
-					for (const attachment of attachments) form.append("attachments", attachment.file);
-					const uploaded = await authFetch(`/api/drafts/${draftId}/attachments`, { method: "POST", body: form });
-					const result = await uploaded.json() as { attachments?: ComposeStoredAttachment[]; error?: string };
-					if (!uploaded.ok) throw new Error(result.error || t("compose.error.draftAttachments"));
-					setStoredAttachments((current) => [...current, ...(result.attachments ?? [])]);
-					setAttachments([]);
+					const result = await uploadDraftFiles(draftId, attachments.map((attachment) => attachment.file), authFetch);
+					for (const file of result.uploaded) uploadedFiles.current.add(file);
+					if (result.attachments.length) setStoredAttachments((current) => [...current, ...result.attachments]);
+					setAttachments((current) => current.filter((attachment) => !uploadedFiles.current.has(attachment.file)));
+					if (result.error) throw new Error(result.error || t("compose.error.draftAttachments"));
 				}
 				const updated = await authFetch(`/api/drafts/${draftId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mailboxId: selectedMailbox?.id, from: fromAddr, to: recipientsToHeader(to), cc: recipientsToHeader(cc), bcc: recipientsToHeader(bcc), subject, html: fullHtml, text: htmlToPlainText(fullHtml), inReplyTo: threading?.inReplyTo ?? null, references: threading?.references ?? null, threadId: threading?.threadId ?? null, scheduledAt: scheduledAt?.toISOString() ?? null }) });
 				if (!updated.ok) throw new Error(t("compose.error.saveForReview"));

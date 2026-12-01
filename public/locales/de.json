@@ -1021,7 +1021,7 @@
 	"general.description": "Legen Sie Limits für ausgehende E-Mails fest.",
 	"general.attachments": "Dateianhänge",
 	"general.maxAttachments": "Maximale Anhangsgröße pro E-Mail (MB)",
-	"general.appliesTo": "Gilt für jede Datei und alle Dateien zusammen. Maximum: 25 MB; bis zu 10 Dateien.",
+	"general.appliesTo": "Gilt für jede Datei und alle Dateien zusammen. Maximum: 50 MB; bis zu 10 Dateien.",
 	"general.cloudflareLimit": "Cloudflare Email Sending begrenzt die gesamte E-Mail einschließlich Anhängen und Kodierung für allgemeine Empfänger auf 5 MiB. Die Ausnahme von 25 MiB gilt nur für verifizierte Zieladressen.",
 	"general.largeFiles": "Dateien über 3 MB sowie kleinere Dateien, durch die die E-Mail das 5-MiB-Limit von Cloudflare überschreiten würde, werden in R2 gespeichert und als Download-Links gesendet. Links laufen nach 30 Tagen ab. Jeder mit einem Link kann die Datei bis zum Ablauf herunterladen. Setzen Sie APP_URL auf Ihre öffentliche HTTPS-Adresse, wenn Sie über die API oder Hintergrund-Workflows senden.",
 	"general.drive": "Drive-Speicher",

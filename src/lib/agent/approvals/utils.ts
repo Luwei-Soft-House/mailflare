@@ -104,7 +104,7 @@ export async function confirmAgentSend(env: CloudflareEnv, user: SessionUser, ap
 			cc: draft.ccAddr || undefined, bcc: draft.bccAddr || undefined,
 			subject: draft.subject || "", text: draft.textBody || undefined, html: draft.htmlBody || undefined,
 		inReplyTo: draft.inReplyTo, references: draft.references, threadId: draft.threadId,
-			attachments: await loadMessageAttachmentContents(env, draft.id),
+			attachments: await loadMessageAttachmentContents(env, draft.id, { contents: false }),
 			scheduledAt: metadata.scheduledAt ?? undefined,
 			publicOrigin,
 		});
