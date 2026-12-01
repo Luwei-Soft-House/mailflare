@@ -21,7 +21,9 @@ async function serve(request: Request, platform: string, method: "GET" | "HEAD")
 	const range = request.headers.get("range");
 	const ifRange = request.headers.get("if-range");
 	const read = (withRange: boolean) =>
-		fetch(download.url, { method, redirect: "follow", headers: withRange && range ? { range } : undefined });
+		// Sempre GET: o host dos arquivos do GitHub recusa HEAD nos links assinados; para HEAD
+		// o corpo é descartado abaixo e só os cabeçalhos seguem.
+		fetch(download.url, { redirect: "follow", headers: withRange && range ? { range } : undefined });
 
 	let upstream: Response;
 	try {
@@ -52,7 +54,11 @@ async function serve(request: Request, platform: string, method: "GET" | "HEAD")
 		const value = upstream.headers.get(name);
 		if (value) headers.set(name, value);
 	}
-	return new Response(method === "HEAD" ? null : upstream.body, { status: upstream.status, headers });
+	if (method === "HEAD") {
+		await upstream.body?.cancel();
+		return new Response(null, { status: upstream.status, headers });
+	}
+	return new Response(upstream.body, { status: upstream.status, headers });
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ platform: string }> }) {
