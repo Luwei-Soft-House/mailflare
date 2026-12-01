@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectDesktopPlatform, installerContentType, isArmLinux, formatInstallerSize, formatReleaseDate, installerUrl, isDesktopPlatform, parseUpdateFeed, pickInstaller } from "../src/lib/desktop/download-utils.ts";
+import { detectDesktopPlatform, installerContentType, matchesIfRange, isArmLinux, formatInstallerSize, formatReleaseDate, installerUrl, isDesktopPlatform, parseUpdateFeed, pickInstaller } from "../src/lib/desktop/download-utils.ts";
 
 const WINDOWS_FEED = `version: 1.0.1
 files:
@@ -80,4 +80,13 @@ test("installerContentType por extensão", () => {
 	assert.equal(installerContentType("Luwei-Mail-1.0.1-win.exe"), "application/vnd.microsoft.portable-executable");
 	assert.equal(installerContentType("Luwei-Mail-1.0.1-linux-amd64.deb"), "application/vnd.debian.binary-package");
 	assert.equal(installerContentType("Luwei-Mail-1.0.1-linux-x86_64.AppImage"), "application/octet-stream");
+});
+
+test("matchesIfRange compara ETag forte ou data", () => {
+	const h = new Headers({ etag: '"0x8DF"', "last-modified": "Mon, 30 Nov 2026 23:10:00 GMT" });
+	assert.equal(matchesIfRange('"0x8DF"', h), true);
+	assert.equal(matchesIfRange('"versao-antiga"', h), false);
+	assert.equal(matchesIfRange('W/"0x8DF"', h), false);
+	assert.equal(matchesIfRange("Mon, 30 Nov 2026 23:10:00 GMT", h), true);
+	assert.equal(matchesIfRange("Sun, 29 Nov 2026 10:00:00 GMT", h), false);
 });

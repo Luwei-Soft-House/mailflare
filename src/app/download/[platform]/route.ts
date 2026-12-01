@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { installerContentType, isDesktopPlatform } from "@/lib/desktop/download-utils";
+import { installerContentType, isDesktopPlatform, matchesIfRange } from "@/lib/desktop/download-utils";
 import { getDesktopDownload } from "@/lib/desktop/releases";
 
 /** Cabeçalhos do GitHub que podem seguir para quem baixa (retomada de download incluída). */
@@ -14,19 +14,32 @@ const PASSTHROUGH = ["content-length", "content-range", "accept-ranges", "etag",
  */
 async function serve(request: Request, platform: string, method: "GET" | "HEAD") {
 	if (!isDesktopPlatform(platform)) return NextResponse.redirect(new URL("/download", request.url), 302);
+	const unavailable = () => NextResponse.redirect(new URL("/download?indisponivel=1", request.url), 302);
 	const download = await getDesktopDownload(platform);
-	if (!download) return NextResponse.redirect(new URL("/download?indisponivel=1", request.url), 302);
+	if (!download) return unavailable();
 
 	const range = request.headers.get("range");
-	const upstream = await fetch(download.url, {
-		method,
-		redirect: "follow",
-		headers: range ? { range } : undefined,
-	});
+	const ifRange = request.headers.get("if-range");
+	const read = (withRange: boolean) =>
+		fetch(download.url, { method, redirect: "follow", headers: withRange && range ? { range } : undefined });
+
+	let upstream: Response;
+	try {
+		upstream = await read(true);
+		// O GitHub ignora If-Range. Se o download retomado é de outra versão do arquivo
+		// (validador não bate), manda o arquivo inteiro em vez de misturar pedaços.
+		if (upstream.status === 206 && ifRange && !matchesIfRange(ifRange, upstream.headers)) {
+			await upstream.body?.cancel();
+			upstream = await read(false);
+		}
+	} catch (error) {
+		console.error("[download desktop] rede indisponível", platform, error);
+		return unavailable();
+	}
 	if (!upstream.ok && upstream.status !== 206) {
 		console.error("[download desktop] falha ao ler o instalador", platform, upstream.status);
 		await upstream.body?.cancel();
-		return NextResponse.redirect(new URL("/download?indisponivel=1", request.url), 302);
+		return unavailable();
 	}
 
 	const headers = new Headers({

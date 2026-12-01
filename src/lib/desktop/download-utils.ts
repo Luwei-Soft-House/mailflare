@@ -112,3 +112,14 @@ export function installerContentType(file: string): string {
 	if (file.endsWith(".deb")) return "application/vnd.debian.binary-package";
 	return "application/octet-stream";
 }
+
+/** If-Range (RFC 9110 §13.1.5): ETag forte idêntico ou data igual ao Last-Modified. */
+export function matchesIfRange(ifRange: string, headers: Headers): boolean {
+	const value = ifRange.trim();
+	if (value.startsWith('"') || value.startsWith("W/")) {
+		const etag = headers.get("etag");
+		return !value.startsWith("W/") && !!etag && !etag.startsWith("W/") && etag === value;
+	}
+	const lastModified = headers.get("last-modified");
+	return !!lastModified && Date.parse(lastModified) === Date.parse(value);
+}
