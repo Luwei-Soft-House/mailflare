@@ -410,7 +410,8 @@ export function ComposeForm({
 					html: fullHtml,
 					mailboxId: selectedMailbox?.id,
 					threading: threading ?? undefined,
-					draftId,
+					// Read after the flush: a draft created there is not in this render's `draftId`.
+					draftId: currentDraftId ?? undefined,
 					scheduledAt,
 					undoSend: true,
 					trackOpens,

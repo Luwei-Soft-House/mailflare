@@ -95,11 +95,17 @@ export async function uploadDraftFiles(
 	const attachments: ComposeStoredAttachment[] = [];
 	const uploaded: File[] = [];
 	for (const file of files) {
-		const response = await fetcher(`/api/drafts/${encodeURIComponent(draftId)}/attachments/stream?${new URLSearchParams({ name: file.name })}`, {
-			method: "PUT",
-			headers: { "Content-Type": file.type || "application/octet-stream" },
-			body: file,
-		});
+		let response: Response;
+		try {
+			response = await fetcher(`/api/drafts/${encodeURIComponent(draftId)}/attachments/stream?${new URLSearchParams({ name: file.name })}`, {
+				method: "PUT",
+				headers: { "Content-Type": file.type || "application/octet-stream" },
+				body: file,
+			});
+		} catch {
+			// What already reached the draft is reported, so a retry never uploads it twice.
+			return { attachments, uploaded, error: "upload failed" };
+		}
 		const result = (await response.json().catch(() => ({}))) as { attachments?: ComposeStoredAttachment[]; error?: string };
 		if (!response.ok) return { attachments, uploaded, error: result.error || "upload failed" };
 		attachments.push(...(result.attachments ?? []));

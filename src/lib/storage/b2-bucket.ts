@@ -13,6 +13,7 @@ type PutOptions = { httpMetadata?: B2HttpMetadata | Headers; customMetadata?: Re
 const META_PREFIX = "x-amz-meta-";
 
 const encodePath = (key: string) => `/${key.split("/").map((part) => encodeURIComponent(part).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join("/")}`;
+const STREAM_PART_BYTES = 8 * 1024 * 1024;
 const escapeXml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 async function toBuffer(value: PutValue): Promise<ArrayBuffer> {
@@ -121,6 +122,8 @@ export class B2Bucket {
 	}
 
 	async put(key: string, value: PutValue, options?: PutOptions): Promise<B2Object> {
+		// A stream may be a 50 MB attachment: send it in parts so at most one part is in memory.
+		if (value instanceof ReadableStream) return this.putStream(key, value, options);
 		const body = await toBuffer(value);
 		const response = await this.request(key, { method: "PUT", body, headers: this.metadataHeaders(options) });
 		return new B2Object(key, new Response(null, { headers: response.headers }), body.byteLength);
@@ -149,6 +152,50 @@ export class B2Bucket {
 		})).filter((object) => object.key);
 		const truncated = xmlTag(xml, "IsTruncated") === "true";
 		return { objects, truncated, cursor: truncated ? xmlTag(xml, "NextContinuationToken") ?? undefined : undefined };
+	}
+
+	/** Uploads a stream as a multipart object, buffering one part (8 MiB, above S3's 5 MiB minimum) at a time. */
+	private async putStream(key: string, stream: ReadableStream, options?: PutOptions): Promise<B2Object> {
+		const reader = stream.getReader();
+		const chunks: Uint8Array[] = [];
+		let buffered = 0;
+		const take = (): ArrayBuffer => {
+			const part = new Uint8Array(buffered);
+			let offset = 0;
+			for (const chunk of chunks) { part.set(chunk, offset); offset += chunk.byteLength; }
+			chunks.length = 0;
+			buffered = 0;
+			return part.buffer;
+		};
+		const fill = async (): Promise<boolean> => {
+			while (buffered < STREAM_PART_BYTES) {
+				const { done, value } = await reader.read();
+				if (done) return false;
+				const chunk = value instanceof Uint8Array ? value : new Uint8Array(value as ArrayBuffer);
+				chunks.push(chunk);
+				buffered += chunk.byteLength;
+			}
+			return true;
+		};
+		// A stream that fits in one part is a plain PUT.
+		if (!(await fill())) return this.put(key, take(), options);
+		const httpMetadata = options?.httpMetadata instanceof Headers ? undefined : options?.httpMetadata;
+		const upload = await this.createMultipartUpload(key, { httpMetadata, customMetadata: options?.customMetadata });
+		const parts: { partNumber: number; etag: string }[] = [];
+		try {
+			let more = true;
+			while (more || buffered > 0) {
+				parts.push(await upload.uploadPart(parts.length + 1, take()));
+				if (more) more = await fill();
+			}
+			await upload.complete(parts);
+		} catch (error) {
+			await upload.abort().catch(() => {});
+			throw error;
+		}
+		const head = await this.head(key);
+		if (!head) throw new Error("Uploaded object not found");
+		return head;
 	}
 
 	async createMultipartUpload(key: string, options?: { httpMetadata?: B2HttpMetadata; customMetadata?: Record<string, string> }) {
