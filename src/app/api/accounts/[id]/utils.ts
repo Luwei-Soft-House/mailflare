@@ -39,7 +39,17 @@ export async function emailBelongsToAnotherAccount(db: Db, accountId: string, em
 export async function updateAccountCredentials(
 	db: Db,
 	id: string,
-	input: { email?: string; name: string; password: string | null; disabled?: boolean },
+	input: {
+		email?: string;
+		name: string;
+		password: string | null;
+		disabled?: boolean;
+		/**
+		 * The primary admin turning a passkey-only account back into a password account. Its
+		 * second-factor requirement is lifted too, so the temporary password alone signs in.
+		 */
+		restorePassword?: boolean;
+	},
 ) {
 	let passwordSnapshot: {
 		passwordHash: string;
@@ -61,7 +71,7 @@ export async function updateAccountCredentials(
 		if (!target) throw new Error("account-not-found");
 		// Passwordless accounts must be recovered through a passkey enrolment
 		// link, never by silently adding a password that bypasses that policy.
-		if (!hasPasswordHash(target.passwordHash)) throw new PasskeyOnlyPasswordError();
+		if (!hasPasswordHash(target.passwordHash) && !input.restorePassword) throw new PasskeyOnlyPasswordError();
 		passwordSnapshot = target;
 	}
 	const values = {
@@ -69,6 +79,7 @@ export async function updateAccountCredentials(
 		name: input.name,
 		...(typeof input.disabled === "boolean" ? { disabled: input.disabled } : {}),
 		...(input.password ? { passwordHash: hashPassword(input.password), mustChangePassword: true } : {}),
+		...(input.password && input.restorePassword && passwordSnapshot && !hasPasswordHash(passwordSnapshot.passwordHash) ? { requireSecondFactor: false } : {}),
 	};
 	if (!passwordSnapshot) {
 		await db.update(users).set(values).where(eq(users.id, id));
@@ -93,7 +104,7 @@ export async function updateAccountCredentials(
 				.where(eq(users.id, id))
 				.limit(1);
 			if (!current) throw new Error("account-not-found");
-			if (!hasPasswordHash(current.passwordHash)) throw new PasskeyOnlyPasswordError();
+			if (!hasPasswordHash(current.passwordHash) && !input.restorePassword) throw new PasskeyOnlyPasswordError();
 			throw new AccountSecurityChangedError();
 		}
 		await bumpSecurityVersion(db, id);

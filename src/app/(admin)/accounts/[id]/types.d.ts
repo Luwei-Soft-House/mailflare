@@ -17,6 +17,8 @@ export type ManagedAccount = {
 	passwordSet: boolean;
 	/** Whether the signed-in admin may modify this account. */
 	editable: boolean;
+	/** The viewer is the primary admin and the account signs in with passkeys only. */
+	canRestorePassword?: boolean;
 	/** Whether the signed-in admin may change this account's role. */
 	canChangeRole: boolean;
 	/** Whether the signed-in admin may hand the primary role to this account. */
