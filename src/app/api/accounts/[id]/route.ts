@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
-import { users } from "@/db/schema";
+import { passkeyEnrollmentGrants, users } from "@/db/schema";
 import { updateManagedAccountSchema } from "@/lib/validators";
 import { requireTeamAdmin } from "../utils";
 import { getAccountSeatError } from "@/lib/licenses/seats";
@@ -117,6 +117,8 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 	// A password set by an admin is a reset: whoever held the old one is signed out.
 	if (parsed.data.password) {
 		await deleteUserSessions(access.env, id);
+		// An unused recovery or enrolment link would otherwise replace the new password later.
+		await db.delete(passkeyEnrollmentGrants).where(and(eq(passkeyEnrollmentGrants.userId, id), isNull(passkeyEnrollmentGrants.usedAt)));
 		await createAuditLog(access.env, {
 			actorUserId: actor.id,
 			targetUserId: id,

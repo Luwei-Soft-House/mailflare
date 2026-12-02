@@ -157,6 +157,8 @@ export default function AccountPasswordPage() {
 				onAuthorized={async (token) => {
 					await saveAccountPassword({ account, password, stepUpToken: token, setPassword, setSaving, setMessage, t });
 					setPendingReset(false);
+					// A restored account now has a password: reload so the page stops calling it passkey-only.
+					void fetchManagedAccount(id).then(setAccount).catch(() => undefined);
 				}}
 			/>
 
