@@ -65,3 +65,13 @@ test("large bodies count encoded, so a near-limit Gmail message turns an attachm
 	assert.match(result.html, /att_a\.pdf/);
 	assert.ok(limits.base64MimeBytes(57) === 76 + 2, "a full line carries its CRLF");
 });
+
+test("files still in storage are sized without being loaded: 40 MB becomes a link, 3 MB stays attached", async () => {
+	const deferred = (name, size) => ({ storageId: `att_${name}`, filename: name, type: "application/pdf", content: new ArrayBuffer(0), size, r2Key: `attachments/m/${name}`, deferred: true, disposition: "attachment" });
+	const result = await prepareOutboundAttachments({}, [deferred("small.pdf", 3 * MB), deferred("video.mp4", 40 * MB)], message, limits.directAttachmentLimits("gmail"));
+	assert.deepEqual(result.attachments.map((item) => item.filename), ["small.pdf"]);
+	assert.equal(result.attachments[0].deferred, true, "the sender loads it later");
+	assert.match(result.html, /att_video\.mp4/);
+	assert.equal(limits.attachmentSize(deferred("x", 7)), 7);
+	assert.equal(limits.attachmentSize(file("y", 9)), 9);
+});

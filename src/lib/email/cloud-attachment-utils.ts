@@ -1,5 +1,5 @@
 import type { AttachmentContent } from "./attachment-types";
-import { base64MimeBytes, encodedAttachmentBytes, type DirectAttachmentLimits } from "./attachment-limits-utils";
+import { attachmentSize, base64MimeBytes, encodedAttachmentBytes, type DirectAttachmentLimits } from "./attachment-limits-utils";
 import { getOrCreateSharedAttachmentUrl } from "@/lib/email/shared-attachments";
 
 const MIME_SAFETY_MARGIN_BYTES = 256 * 1024;
@@ -32,7 +32,7 @@ export async function prepareOutboundAttachments(
 	const direct: AttachmentContent[] = [];
 	const linked: { filename: string; size: number; url: string }[] = [];
 	for (const attachment of attachments) {
-		const size = attachment.content.byteLength;
+		const size = attachmentSize(attachment);
 		const encodedSize = encodedAttachmentBytes(size);
 		// Inline images belong to the body: a link cannot stand in for them.
 		const inline = attachment.disposition === "inline" && !!attachment.contentId;

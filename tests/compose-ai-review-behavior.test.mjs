@@ -39,6 +39,7 @@ export function clearMessageDetailCache() {}
 export async function fetchDraft() { return globalThis.__reviewTestDraft(); }
 export function formatAttachmentSize(bytes) { return String(bytes); }
 export function buildSendFormData() { throw new Error("No direct send allowed in this test"); }
+export async function uploadDraftFiles() { return { attachments: [], uploaded: [] }; }
 `],
   ["@/components/sidebar-mobile-utils", `
 export function useIsMobile() { return false; }

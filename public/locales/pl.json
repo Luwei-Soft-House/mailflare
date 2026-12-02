@@ -1033,7 +1033,7 @@
 	"general.description": "Ustaw limity dla poczty wychodzącej.",
 	"general.attachments": "Załączniki",
 	"general.maxAttachments": "Maksymalny rozmiar załączników na e-mail (MB)",
-	"general.appliesTo": "Dotyczy każdego pliku i wszystkich plików łącznie. Maksimum: 25 MB; do 10 plików.",
+	"general.appliesTo": "Dotyczy każdego pliku i wszystkich plików łącznie. Maksimum: 50 MB; do 10 plików.",
 	"general.cloudflareLimit": "Cloudflare Email Sending ogranicza cały e-mail, wraz z załącznikami i kodowaniem, do 5 MiB dla zwykłych odbiorców. Wyjątek 25 MiB dotyczy tylko zweryfikowanych adresów docelowych.",
 	"general.largeFiles": "Pliki powyżej 3 MB oraz mniejsze pliki, które sprawiłyby, że e-mail przekroczy limit 5 MiB Cloudflare, są przechowywane w R2 i wysyłane jako linki do pobrania. Linki wygasają po 30 dniach. Każdy, kto ma link, może pobrać plik do czasu wygaśnięcia. Ustaw APP_URL na swój publiczny adres HTTPS podczas wysyłania przez API lub przepływy w tle.",
 	"general.drive": "Miejsce na Drive",

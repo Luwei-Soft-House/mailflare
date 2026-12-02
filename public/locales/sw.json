@@ -1021,7 +1021,7 @@
 	"general.description": "Weka vikomo vya barua zinazotoka.",
 	"general.attachments": "Viambatisho vya faili",
 	"general.maxAttachments": "Viambatisho vya juu zaidi kwa kila barua pepe (MB)",
-	"general.appliesTo": "Inatumika kwa kila faili na faili zote kwa pamoja. Kiwango cha juu: MB 25; hadi faili 10.",
+	"general.appliesTo": "Inatumika kwa kila faili na faili zote kwa pamoja. Kiwango cha juu: MB 50; hadi faili 10.",
 	"general.cloudflareLimit": "Cloudflare Email Sending hupunguza barua pepe nzima, ikijumuisha viambatisho na usimbaji, hadi MiB 5 kwa wapokeaji wa kawaida. Ubaguzi wa MiB 25 unatumika tu kwa anwani lengwa zilizothibitishwa.",
 	"general.largeFiles": "Faili zinazozidi MB 3, na faili ndogo zitakazofanya barua pepe izidi kikomo cha MiB 5 cha Cloudflare, huhifadhiwa kwenye R2 na kutumwa kama viungo vya kupakua. Viungo huisha muda baada ya siku 30. Yeyote mwenye kiungo anaweza kupakua faili hadi litakapoisha muda. Weka APP_URL kuwa anwani yako ya umma ya HTTPS unapotuma kupitia API au mtiririko wa kazi wa nyuma.",
 	"general.drive": "Hifadhi ya Drive",

@@ -1021,7 +1021,7 @@
 	"general.description": "Stel limieten in voor uitgaande mail.",
 	"general.attachments": "Bestandsbijlagen",
 	"general.maxAttachments": "Maximale bijlagen per e-mail (MB)",
-	"general.appliesTo": "Geldt voor elk bestand en voor alle bestanden samen. Maximum: 25 MB; tot 10 bestanden.",
+	"general.appliesTo": "Geldt voor elk bestand en voor alle bestanden samen. Maximum: 50 MB; tot 10 bestanden.",
 	"general.cloudflareLimit": "Cloudflare Email Sending beperkt de volledige e-mail, inclusief bijlagen en codering, tot 5 MiB voor algemene ontvangers. De uitzondering van 25 MiB geldt alleen voor geverifieerde bestemmingsadressen.",
 	"general.largeFiles": "Bestanden groter dan 3 MB, en kleinere bestanden waardoor de e-mail de limiet van 5 MiB van Cloudflare overschrijdt, worden opgeslagen in R2 en verzonden als downloadlinks. Links verlopen na 30 dagen. Iedereen met een link kan het bestand downloaden tot het verloopt. Stel APP_URL in op je openbare HTTPS-adres wanneer je verzendt via API of achtergrondworkflows.",
 	"general.drive": "Drive-opslag",

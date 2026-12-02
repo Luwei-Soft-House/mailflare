@@ -1052,7 +1052,7 @@
 	"general.description": "Set limits for outgoing mail.",
 	"general.attachments": "File attachments",
 	"general.maxAttachments": "Maximum attachments per email (MB)",
-	"general.appliesTo": "Applies to each file and all files combined. Maximum: 25 MB; up to 10 files.",
+	"general.appliesTo": "Applies to each file and all files combined. Maximum: 50 MB; up to 10 files.",
 	"general.cloudflareLimit": "Cloudflare Email Sending limits the complete email, including attachments and encoding, to 5 MiB for general recipients. The 25 MiB exception applies only to verified destination addresses.",
 	"general.largeFiles": "Files over 3 MB, and smaller files that would make the email exceed Cloudflare’s 5 MiB limit, are stored in your storage bucket and sent as download links. Links expire after 30 days. Anyone with a link can download the file until it expires. Set APP_URL to your public HTTPS address when sending through API or background workflows.",
 	"general.drive": "Drive storage",

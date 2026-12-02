@@ -109,6 +109,27 @@ test("B2Bucket speaks S3: put, get, range, head, delete, multipart", async () =>
 		assert.equal(done.size, 5);
 		assert.deepEqual([...Buffer.from(await (await bucket.get("drive/big")).arrayBuffer())], [1, 2, 3, 4, 5]);
 		await bucket.createMultipartUpload("drive/other").then((u) => u.abort());
+
+		// A stream (a 50 MB attachment) goes up in 8 MiB parts instead of being buffered whole.
+		const size = 8 * 1024 * 1024 * 2 + 1234;
+		const source = Buffer.alloc(size, 7);
+		source[size - 1] = 9;
+		const stream = new ReadableStream({
+			start(controller) {
+				for (let offset = 0; offset < size; offset += 1024 * 1024) controller.enqueue(new Uint8Array(source.subarray(offset, Math.min(size, offset + 1024 * 1024))));
+				controller.close();
+			},
+		});
+		const partsBefore = requests.filter((request) => request.method === "PUT" && request.key === "attachments/big.bin").length;
+		const streamed = await bucket.put("attachments/big.bin", stream, { httpMetadata: { contentType: "video/mp4" } });
+		assert.equal(streamed.size, size);
+		const stored = Buffer.from(await (await bucket.get("attachments/big.bin")).arrayBuffer());
+		assert.equal(stored.length, size);
+		assert.equal(stored[size - 1], 9);
+		assert.equal(requests.filter((request) => request.method === "PUT" && request.key === "attachments/big.bin").length - partsBefore, 3, "three parts, never one whole PUT");
+
+		const small = await bucket.put("attachments/small.bin", new ReadableStream({ start(c) { c.enqueue(new Uint8Array([1, 2, 3])); c.close(); } }));
+		assert.equal(small.size, 3);
 	} finally {
 		globalThis.fetch = origFetch;
 		server.close();

@@ -1,5 +1,5 @@
 import { authFetch } from "@/lib/auth/client";
-import type { ComposeAttachment, ComposeDraft, ComposeThreading, DraftResponse } from "./types";
+import type { ComposeAttachment, ComposeDraft, ComposeStoredAttachment, ComposeThreading, DraftResponse } from "./types";
 
 export async function fetchDraft(draftId: string): Promise<ComposeDraft> {
 	const res = await authFetch(`/api/drafts/${draftId}`);
@@ -81,4 +81,35 @@ export function applyMailboxSignature(
 function formatSignatureBlock(signature: string | null | undefined): string {
 	const value = signature?.trim() ?? "";
 	return value ? `\n\n${value}` : "";
+}
+
+/**
+ * Uploads files to a draft one by one, each as the raw request body, so the server streams it
+ * to storage instead of holding a multipart form in memory. Stops at the first refusal.
+ */
+export async function uploadDraftFiles(
+	draftId: string,
+	files: File[],
+	fetcher: (input: string, init?: RequestInit) => Promise<Response>,
+): Promise<{ attachments: ComposeStoredAttachment[]; uploaded: File[]; error?: string }> {
+	const attachments: ComposeStoredAttachment[] = [];
+	const uploaded: File[] = [];
+	for (const file of files) {
+		let response: Response;
+		try {
+			response = await fetcher(`/api/drafts/${encodeURIComponent(draftId)}/attachments/stream?${new URLSearchParams({ name: file.name })}`, {
+				method: "PUT",
+				headers: { "Content-Type": file.type || "application/octet-stream" },
+				body: file,
+			});
+		} catch {
+			// What already reached the draft is reported, so a retry never uploads it twice.
+			return { attachments, uploaded, error: "upload failed" };
+		}
+		const result = (await response.json().catch(() => ({}))) as { attachments?: ComposeStoredAttachment[]; error?: string };
+		if (!response.ok) return { attachments, uploaded, error: result.error || "upload failed" };
+		attachments.push(...(result.attachments ?? []));
+		uploaded.push(file);
+	}
+	return { attachments, uploaded };
 }

@@ -84,7 +84,7 @@ export const emailSubmissionSet: JmapMethodHandler = async (ctx, args) => {
 			continue;
 		}
 		try {
-			const attachments = await loadMessageAttachmentContents(ctx.env, draft.id);
+			const attachments = await loadMessageAttachmentContents(ctx.env, draft.id, { contents: false });
 			const result = await sendEmail(ctx.env, {
 				userId: ctx.auth.userId,
 				from: identity.address,

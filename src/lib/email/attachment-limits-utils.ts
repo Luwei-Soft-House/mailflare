@@ -1,3 +1,4 @@
+import type { AttachmentContent } from "./attachment-types";
 import type { OutboundProviderConfig } from "./outbound-provider-types";
 
 /**
@@ -45,4 +46,9 @@ export function encodedAttachmentBytes(size: number): number {
 export function directFileThresholdBytes(limits: DirectAttachmentLimits): number {
 	const byMessage = Math.floor(((limits.messageBytes - 256 * 1024 - 64 * 1024) * 3 * 76) / (4 * 78));
 	return Math.min(limits.perFileBytes, limits.totalBytes, byMessage);
+}
+
+/** An attachment's size, whether or not its bytes are loaded. */
+export function attachmentSize(attachment: Pick<AttachmentContent, "content" | "size" | "deferred">): number {
+	return attachment.deferred ? attachment.size ?? 0 : attachment.content.byteLength;
 }
