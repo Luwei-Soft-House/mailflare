@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
-import { users } from "@/db/schema";
+import { passkeyEnrollmentGrants, users } from "@/db/schema";
 import { updateManagedAccountSchema } from "@/lib/validators";
 import { requireTeamAdmin } from "../utils";
 import { getAccountSeatError } from "@/lib/licenses/seats";
@@ -42,6 +42,8 @@ export async function GET(request: Request, { params }: AccountRouteParams) {
 			hasAvatar: !!account.avatarKey,
 			passwordSet: hasPasswordHash(account.passwordHash),
 			editable: canManageUserAccount(actor, account),
+			// Only the primary admin may give a passkey-only account a password again.
+			canRestorePassword: isPrimaryAdmin(actor) && canManageUserAccount(actor, account) && !hasPasswordHash(account.passwordHash),
 			canChangeRole: isPrimaryAdmin(actor),
 			canTransferPrimary: isPrimaryAdmin(actor) && !account.isPrimaryAdmin && !account.disabled,
 		},
@@ -82,9 +84,11 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 		const seatError = await getAccountSeatError(access.env);
 		if (seatError) return NextResponse.json({ error: seatError }, { status: 403 });
 	}
-	// A passkey-only account must be recovered through a passkey enrolment link,
-	// not by silently giving it a password that bypasses its recovery policy.
-	if (parsed.data.password && !hasPasswordHash(account.passwordHash)) {
+	// A passkey-only account is normally recovered through a passkey enrolment link. Only the
+	// primary admin may turn it back into a password account, after re-authenticating below;
+	// the person must change the password on first sign-in and every session ends.
+	const restorePassword = !!parsed.data.password && !hasPasswordHash(account.passwordHash);
+	if (restorePassword && !actorIsPrimary) {
 		return authError("passkey_only_password", 409);
 	}
 	if (parsed.data.password) {
@@ -100,7 +104,7 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 		}
 	}
 	try {
-		await updateAccountCredentials(db, id, { name: parsed.data.name, password: parsed.data.password ?? null });
+		await updateAccountCredentials(db, id, { name: parsed.data.name, password: parsed.data.password ?? null, restorePassword });
 	} catch (error) {
 		if (error instanceof PasskeyOnlyPasswordError) {
 			return authError("passkey_only_password", 409);
@@ -113,10 +117,12 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 	// A password set by an admin is a reset: whoever held the old one is signed out.
 	if (parsed.data.password) {
 		await deleteUserSessions(access.env, id);
+		// An unused recovery or enrolment link would otherwise replace the new password later.
+		await db.delete(passkeyEnrollmentGrants).where(and(eq(passkeyEnrollmentGrants.userId, id), isNull(passkeyEnrollmentGrants.usedAt)));
 		await createAuditLog(access.env, {
 			actorUserId: actor.id,
 			targetUserId: id,
-			action: "auth.admin_password_reset",
+			action: restorePassword ? "auth.admin_password_restore" : "auth.admin_password_reset",
 			metadata: { ipAddress: request.headers.get("cf-connecting-ip") ?? "unknown" },
 		});
 	}

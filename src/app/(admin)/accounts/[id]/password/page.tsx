@@ -64,10 +64,16 @@ export default function AccountPasswordPage() {
 			>
 				{account && !account.editable ? (
 					<p className="text-sm text-neutral-500">{t("account.password.onlyPrimary")}</p>
-				) : account && !account.passwordSet ? (
+				) : account && !account.passwordSet && !account.canRestorePassword ? (
 					<p className="text-sm text-neutral-500">{t("account.recovery.usesPasskeys")}</p>
 				) : (
 					<>
+						{account && !account.passwordSet && (
+							<div className="space-y-1">
+								<h2 className="text-lg font-semibold text-neutral-900">{t("account.password.restoreTitle")}</h2>
+								<p className="text-sm text-neutral-500">{t("account.password.restoreHint")}</p>
+							</div>
+						)}
 						<div className="space-y-2">
 							<Label htmlFor="account-new-password">{t("account.password.new")}</Label>
 							<Input
@@ -87,7 +93,7 @@ export default function AccountPasswordPage() {
 							</p>
 						</div>
 						<Button type="submit" disabled={!account || saving || password.trim().length < 8}>
-							{saving ? t("account.password.resetting") : t("account.password.reset")}
+							{saving ? t("account.password.resetting") : account && !account.passwordSet ? t("account.password.restore") : t("account.password.reset")}
 						</Button>
 					</>
 				)}
@@ -151,6 +157,8 @@ export default function AccountPasswordPage() {
 				onAuthorized={async (token) => {
 					await saveAccountPassword({ account, password, stepUpToken: token, setPassword, setSaving, setMessage, t });
 					setPendingReset(false);
+					// A restored account now has a password: reload so the page stops calling it passkey-only.
+					void fetchManagedAccount(id).then(setAccount).catch(() => undefined);
 				}}
 			/>
 

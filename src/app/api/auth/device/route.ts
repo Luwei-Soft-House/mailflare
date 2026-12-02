@@ -45,6 +45,9 @@ export async function POST(request: Request) {
 		const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
 		if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) return json({ error: "Invalid credentials" }, 401);
 		if (user.disabled || user.deletedAt) return json({ error: "Account disabled" }, 403);
+		// A temporary password set by an administrator must be replaced on the web first;
+		// otherwise a device key would let it live on indefinitely.
+		if (user.mustChangePassword) return json({ error: "Change your temporary password in the web app before signing in here." }, 403);
 		if (user.requireSecondFactor) {
 			// The app can only finish with TOTP or a recovery code. Without one of
 			// those, point the user at an app password rather than issuing a key

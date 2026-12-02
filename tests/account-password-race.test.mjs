@@ -96,3 +96,18 @@ test("an administrator rename refreshes an untouched automatic signature and kee
 	await update(globalThis.accountPasswordRace.db);
 	assert.equal(signature(), "Minha assinatura");
 });
+
+test("the primary admin can turn a passkey-only account back into a password account", async () => {
+	setup({ passwordHash: "!passkey-only" });
+	await updateAccountCredentials(globalThis.accountPasswordRace.db, "target", { name: "Old Name", password: "temporaria-123", restorePassword: true });
+	assert.equal(row().password_hash, "hashed-temporaria-123");
+	assert.equal(row().require_second_factor, 0, "the temporary password alone signs in");
+	assert.equal(row().security_version, 5, "older sessions and grants stop working");
+});
+
+test("restoring never lifts the second factor of an account that already had a password", async () => {
+	setup();
+	await updateAccountCredentials(globalThis.accountPasswordRace.db, "target", { name: "Old Name", password: "nova-senha-123", restorePassword: true });
+	assert.equal(row().password_hash, "hashed-nova-senha-123");
+	assert.equal(row().require_second_factor, 1);
+});
