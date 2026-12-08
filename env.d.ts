@@ -37,6 +37,8 @@ interface CloudflareEnv {
 	DEVICE_LOGIN_RATE_LIMIT?: RateLimit;
 	/** JSON key of the Google service account with domain-wide delegation that reads and sends for mailboxes linked to Gmail (docs/google-workspace.md). */
 	GOOGLE_SERVICE_ACCOUNT_JSON?: string;
+	/** Admin do Google Workspace que a conta de serviço representa na Directory API para criar, travar e suspender usuários no provisionamento (docs/luwei-flow-provisionamento.md). Sem ele, só se vinculam contas Google existentes. */
+	GOOGLE_DIRECTORY_ADMIN_EMAIL?: string;
 	/** APNs auth key for the mobile push relay (src/lib/push/native.ts). */
 	APNS_KEY_ID?: string;
 	APNS_TEAM_ID?: string;
