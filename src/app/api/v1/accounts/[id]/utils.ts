@@ -25,6 +25,8 @@ export async function GET(request: Request, { params }: AdminAccountRouteParams)
 		disabled: account.disabled, canManageMailboxes: account.canManageMailboxes,
 		calendarEnabled: account.calendarEnabled, driveEnabled: account.driveEnabled,
 		forwardingEmail: account.forwardingEmail, hasAvatar: !!account.avatarKey,
+		resetEmail: account.resetEmail, mustChangePassword: account.mustChangePassword,
+		lastSignInAt: account.lastSignInAt ?? null, deletedAt: account.deletedAt ?? null,
 	} });
 }
 
