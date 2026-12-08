@@ -42,9 +42,14 @@ const PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz2345
 
 /** Senha aleatória forte; no Mail ninguém a conhece (o primeiro acesso é por link). */
 export function randomPassword(length = 24, random: (bytes: Uint8Array) => Uint8Array = (bytes) => crypto.getRandomValues(bytes)): string {
-	const bytes = random(new Uint8Array(length));
+	// Rejeição em vez de módulo: só bytes abaixo do maior múltiplo do alfabeto, para não enviesar.
+	const limit = 256 - (256 % PASSWORD_ALPHABET.length);
 	let out = "";
-	for (const byte of bytes) out += PASSWORD_ALPHABET[byte % PASSWORD_ALPHABET.length];
+	while (out.length < length) {
+		for (const byte of random(new Uint8Array(length))) {
+			if (byte < limit && out.length < length) out += PASSWORD_ALPHABET[byte % PASSWORD_ALPHABET.length];
+		}
+	}
 	// Garante as classes que o Google exige, sem depender da sorte do sorteio.
 	return `${out}A7a`;
 }

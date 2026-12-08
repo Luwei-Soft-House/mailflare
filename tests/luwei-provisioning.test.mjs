@@ -72,6 +72,12 @@ test("senha aleatória tem o tamanho pedido e as classes exigidas", () => {
 	assert.notEqual(utils.randomPassword(20), password);
 });
 
+test("senha aleatória descarta bytes que enviesariam o alfabeto", () => {
+	// Alfabeto de 57: 228 em diante cairia de novo no início; só 0 e 57 (→ "A") são aceitos.
+	const fonte = (bytes) => bytes.map((_, index) => (index % 2 === 0 ? 255 : index % 4 === 1 ? 0 : 57));
+	assert.equal(utils.randomPassword(4, fonte), "AAAAA7a");
+});
+
 test("ação do Google no desligamento tem padrão seguro", () => {
 	assert.equal(utils.parseGoogleOffboardingAction("lock"), "lock");
 	assert.equal(utils.parseGoogleOffboardingAction("suspend"), "suspend");
