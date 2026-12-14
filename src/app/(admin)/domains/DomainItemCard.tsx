@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { confirmDestructive } from "@/components/ui/confirm-dialog";
 import { useLanguage } from "@/components/language-provider";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronRight,
+  Copy,
   Globe2,
   MoreVertical,
   Trash2,
@@ -23,6 +24,34 @@ import type { DomainItemCardProps } from "./types";
 function StatusIcon({ ok, className }: { ok: boolean; className?: string }) {
   if (ok) return <Check className={cn(className, "text-green-600")} />;
   return <AlertTriangle className={cn(className, "text-amber-500")} />;
+}
+
+/** ID do domínio para integrações (ex.: domainId em POST /api/v1/accounts), com botão de copiar. */
+function DomainIdLine({ id }: { id: string }) {
+  const { t } = useLanguage();
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(id).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  return (
+    <span className="-mt-1 flex min-w-0 items-center gap-1.5 pr-10 text-xs text-neutral-500">
+      <span className="shrink-0 font-medium">ID</span>
+      <code className="min-w-0 select-all truncate rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] text-neutral-700">{id}</code>
+      <button
+        type="button"
+        onClick={copy}
+        title={copied ? t("common.copied") : t("common.copy")}
+        aria-label={copied ? t("common.copied") : `${t("common.copy")} ID`}
+        className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
+      >
+        {copied ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
+        {copied && <span>{t("common.copied")}</span>}
+      </button>
+    </span>
+  );
 }
 
 export default function DomainItemCard({
@@ -65,6 +94,7 @@ export default function DomainItemCard({
           <span className="min-w-0 truncate pr-10 text-sm font-semibold text-neutral-900">
             {item.hostname}
           </span>
+          <DomainIdLine id={item.id} />
 
           <div className="flex flex-wrap gap-2">
             <Badge
