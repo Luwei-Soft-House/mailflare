@@ -3,6 +3,7 @@ import { isPublicHttpsUrl, PUBLIC_HTTPS_URL_MESSAGE } from "@/lib/security/publi
 import { getEmailAddress, splitEmailAddressList } from "@/lib/email/address";
 import { DEFAULT_FOLDER_COLOR, FOLDER_COLOR_VALUES } from "@/lib/folders/colors";
 import { MAX_FOLLOW_UP_DAYS } from "@/lib/follow-ups/follow-up-utils";
+import { TEST_MAILBOX_COMPANY } from "@/lib/accounts/test-expiration";
 
 /**
  * Recipients arrive either as one comma-separated header string (the composer)
@@ -272,6 +273,7 @@ export const createMailboxAliasSchema = z.object({
 
 export const createUserAccountSchema = z.object({
 	testMailboxRetentionDays: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional(),
+	testMailboxCompanyId: z.string().length(22).regex(TEST_MAILBOX_COMPANY).optional(),
 	username: z.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9._%+-]+$/),
 	domainId: z.string().min(1),
 	password: z.string().min(8).max(128),

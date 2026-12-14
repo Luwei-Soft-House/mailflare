@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, like, lte } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, like, lte, or } from "drizzle-orm";
 import { queueGoogleCalendarPush, withoutGoogleIds } from "@/lib/google-calendar/sync";
 import { getDb } from "@/db";
 import { calendarEvents, driveItems, mailboxes, messageAttachments, messages, sessions, users } from "@/db/schema";
@@ -10,7 +10,7 @@ import { newId } from "@/lib/ids";
 import { getAccountSeatError } from "@/lib/licenses/seats";
 import { removeMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import { avatarKeyFor } from "@/app/api/profile/avatar/utils";
-import { isExpiredTestMailbox } from "./test-expiration";
+import { isExpiredTestMailbox, TEST_MAILBOX_DOMAIN } from "./test-expiration";
 import { getAccountPurgeCutoff } from "./deletion-utils";
 import type { DeleteAccountsInput, DeleteAccountsResult } from "./deletion-types";
 import { deleteUnreferencedObjects } from "@/lib/drive/shared-objects";
@@ -127,7 +127,8 @@ export async function runAccountRetention(env: CloudflareEnv, now = new Date()):
 	const db = getDb(env);
 	const expired = await db.select().from(users).where(and(isNotNull(users.deletedAt), lte(users.deletedAt, getAccountPurgeCutoff(now)))).limit(20);
 	const testAccounts = await db.select().from(users).where(and(
-		eq(users.role, "user"), eq(users.isPrimaryAdmin, false), like(users.email, "lab-%@pefpb.com.br"),
+		eq(users.role, "user"), eq(users.isPrimaryAdmin, false), like(users.email, `%@${TEST_MAILBOX_DOMAIN}`),
+		or(like(users.email, "lab-%"), like(users.id, "usr_lab_%")),
 		lte(users.testMailboxExpiresAt, now),
 	)).limit(20);
 	let removed = 0;

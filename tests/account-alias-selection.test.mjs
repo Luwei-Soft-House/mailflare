@@ -19,7 +19,7 @@ await build({
 			export { generateApiKey } from "./src/lib/api-keys.ts";
 			export { createUserAccountSchema } from "./src/lib/validators.ts";
 			export { POST as dashboardCreate } from "./src/app/api/accounts/route.ts";
-			export { POST as apiCreate } from "./src/app/api/v1/accounts/route.ts";
+			export { GET as apiGet, POST as apiCreate } from "./src/app/api/v1/accounts/route.ts";
 			export { registerAdminMcpTools } from "./src/lib/mcp/admin-tools.ts";
 			export { getMailboxDomainAddresses } from "./src/lib/mailboxes/domain-addresses.ts";
 			export { resolveInboundAddress } from "./src/lib/email/routing.ts";
@@ -40,7 +40,7 @@ await build({
 });
 const {
 	SqliteDatabase, applyMigrations, getDb, createSession, generateApiKey, createUserAccountSchema,
-	dashboardCreate, apiCreate, runAccountRetention, registerAdminMcpTools, getMailboxDomainAddresses, resolveInboundAddress, getAuthorizedSenderAddress,
+	dashboardCreate, apiGet, apiCreate, runAccountRetention, registerAdminMcpTools, getMailboxDomainAddresses, resolveInboundAddress, getAuthorizedSenderAddress,
 } = await import(pathToFileURL(join(directory, "entry.mjs")).href);
 const key = await generateApiKey();
 
@@ -105,7 +105,11 @@ async function fixture(t, { rules = [], failAddress, slowAddress } = {}) {
 		const row = database.db.prepare("SELECT * FROM mailboxes WHERE local_part = 'sam'").get();
 		return row && { id: row.id, userId: row.user_id, domainId: row.domain_id, localPart: row.local_part, useAllDomains: !!row.use_all_domains };
 	};
-	return { database, env, db: getDb(env), post, mailbox, calls, currentRules };
+	const get = (query = {}, token = key.fullKey) => apiGet(new Request(
+		`https://mailflare.test/api/v1/accounts?${new URLSearchParams(query)}`,
+		{ headers: { Authorization: `Bearer ${token}` } },
+	));
+	return { database, env, db: getDb(env), get, post, mailbox, calls, currentRules };
 }
 
 for (const kind of ["dashboard", "api"]) {
@@ -352,4 +356,87 @@ test("PEFPB expires test accounts and routing without touching ordinary accounts
 	assert.equal(f.database.db.prepare("SELECT COUNT(*) AS total FROM mailboxes WHERE user_id = ?").get(account.id).total, 0);
 	assert.equal(f.database.db.prepare("SELECT COUNT(*) AS total FROM users WHERE email = ?").get("contato@pefpb.com.br").total, 1);
 	assert.equal(f.currentRules.some((rule) => rule.matchers[0].value === account.email), false);
+});
+
+test("PEFPB previews, creates, and expires short accounts with stable synthetic ownership", async (t) => {
+	const f = await fixture(t);
+	f.env.BUCKET = { delete: async () => {} };
+	f.database.db.exec("UPDATE domains SET hostname = 'pefpb.com.br' WHERE id = 'one'");
+	const company = "LAB-E-0123456789abcdef";
+	const query = { username: "equipamentos", domainId: "one", testMailboxCompanyId: company };
+	const options = { ...query, testMailboxRetentionDays: 30, useAllDomains: false };
+	assert.equal((await (await f.get()).json()).testMailboxNaming, "short-v1");
+	assert.deepEqual(await (await f.get(query)).json(), { testMailboxEmail: "equipamentos@pefpb.com.br" });
+	assert.equal((await f.get({ ...query, domainId: "foreign" })).status, 404);
+	assert.equal((await f.get({ ...query, username: "equipamentos2" })).status, 400);
+	assert.equal((await f.post("api", { ...options, username: "equipamentos3" })).status, 409);
+	assert.equal((await f.post("api", { ...options, role: "admin" })).status, 400);
+	assert.equal((await f.post("api", { ...options, useAllDomains: true })).status, 400);
+	assert.equal((await f.post("api", { ...options, testMailboxRetentionDays: undefined })).status, 400);
+	assert.equal((await f.post("api", { ...options, testMailboxCompanyId: undefined })).status, 400);
+	assert.equal((await f.post("api", {
+		username: "contato", useAllDomains: false, aliases: [{ domainId: "one", localPart: "equi.pamentos" }],
+	})).status, 201);
+	assert.deepEqual(await (await f.get(query)).json(), { testMailboxEmail: "equipamentos2@pefpb.com.br" });
+	const created = await f.post("api", { ...options, username: "equipamentos2" });
+	assert.equal(created.status, 201, await created.clone().text());
+	const { account } = await created.json();
+	assert.equal(account.id, "usr_lab_0123456789abcdef");
+	assert.equal(account.email, "equipamentos2@pefpb.com.br");
+	assert.equal((await f.post("api", { ...options, username: "equipamentos2" })).status, 409);
+	assert.equal((await f.post("api", {
+		username: "lab-equipamentos-0123456789abcdef", testMailboxRetentionDays: 30, useAllDomains: false,
+	})).status, 409);
+	assert.deepEqual(await (await f.get(query)).json(), { testMailboxEmail: account.email });
+	assert.deepEqual(await (await f.get({ ...query, testMailboxCompanyId: "LAB-E-fedcba9876543210" })).json(),
+		{ testMailboxEmail: "equipamentos3@pefpb.com.br" });
+	const expiry = new Date(account.testMailboxExpiresAt);
+	assert.ok(Math.abs(expiry.getTime() - Date.now() - 30 * 86_400_000) < 60_000);
+	assert.equal(await runAccountRetention(f.env, new Date(expiry.getTime() - 1)), 0);
+	assert.equal(await runAccountRetention(f.env, expiry), 1);
+	assert.equal(f.database.db.prepare("SELECT id FROM users WHERE id = ?").get(account.id), undefined);
+	assert.ok(f.database.db.prepare("SELECT id FROM users WHERE email = ?").get("contato@pefpb.com.br"));
+});
+
+test("PEFPB preserves a legacy account of the same company and same owner", async (t) => {
+	const f = await fixture(t);
+	f.database.db.exec("UPDATE domains SET hostname = 'pefpb.com.br' WHERE id = 'one'");
+	const company = "LAB-E-fedcba9876543210";
+	const legacy = "lab-equipamentos-fedcba9876543210";
+	f.database.db.prepare(`INSERT INTO users (id, email, password_hash, name, role, created_by_user_id, test_mailbox_expires_at, created_at)
+		VALUES ('usr_existing_legacy_id', ?, 'hash', 'Legacy', 'user', 'admin', ?, 1)`)
+		.run(`${legacy}@pefpb.com.br`, Math.floor(Date.now() / 1000) + 86_400);
+	const query = { username: "equipamentos", domainId: "one", testMailboxCompanyId: company };
+	assert.deepEqual(await (await f.get(query)).json(), { testMailboxEmail: `${legacy}@pefpb.com.br` });
+	assert.equal((await f.post("api", { ...query, testMailboxRetentionDays: 30, useAllDomains: false })).status, 409);
+});
+
+test("PEFPB concurrent old and new requests create only one test account", async (t) => {
+	const f = await fixture(t);
+	f.database.db.exec("UPDATE domains SET hostname = 'pefpb.com.br' WHERE id = 'one'");
+	const query = { username: "equipamentos", domainId: "one", testMailboxCompanyId: "LAB-E-0123456789abcdef" };
+	const requirements = { useAllDomains: false, testMailboxRetentionDays: 30 };
+	const responses = await Promise.all([
+		f.post("api", { ...requirements, ...query }),
+		f.post("api", { ...requirements, username: "lab-equipamentos-0123456789abcdef" }),
+	]);
+	assert.deepEqual(responses.map((response) => response.status).sort(), [201, 409]);
+	const { account } = await responses.find((response) => response.status === 201).json();
+	assert.equal(account.id, "usr_lab_0123456789abcdef");
+	assert.deepEqual(await (await f.get(query)).json(), { testMailboxEmail: account.email });
+	assert.equal(f.calls.filter((call) => call.method === "POST").length, 1);
+});
+
+test("PEFPB does not disclose the mailbox of a company created by another admin", async (t) => {
+	const f = await fixture(t);
+	f.database.db.exec("UPDATE domains SET hostname = 'pefpb.com.br' WHERE id = 'one'");
+	f.database.db.prepare(`INSERT INTO users (id, email, password_hash, name, role, created_by_user_id, test_mailbox_expires_at, created_at)
+		VALUES ('usr_lab_0123456789abcdef', 'outro@pefpb.com.br', 'hash', 'Other', 'user', 'other', ?, 1)`)
+		.run(Math.floor(Date.now() / 1000) + 86_400);
+	const query = { username: "equipamentos", domainId: "one", testMailboxCompanyId: "LAB-E-0123456789abcdef" };
+	const response = await f.get(query);
+	assert.equal(response.status, 409);
+	assert.equal((await response.text()).includes("outro@pefpb.com.br"), false);
+	assert.equal((await f.post("api", { ...query, testMailboxRetentionDays: 30, useAllDomains: false })).status, 409);
+	assert.equal(f.calls.length, 0);
 });
