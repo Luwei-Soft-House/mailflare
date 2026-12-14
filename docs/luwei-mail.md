@@ -49,6 +49,7 @@ Fonte: `public/brand/luwei-mail.svg`. Um envelope branco simples, com a dobra em
 
 - **Luwei Software House:** `luwei.com.br`, `luweidev.com.br`, `pefpb.com.br`, `periciaparaiba.com.br`, `softzenit.com.br`
 - **Consmed:** `consmedaju.com`, `redeconsmed.com.br`
+- **Grupo Luwei:** `grupoluwei.com.br` (logo do grupo e rodapé com as empresas Luwei Software House e Consmed Saúde Ocupacional)
 
 Toda caixa nova nesses domínios (conta criada pelo admin, caixa criada no painel, API de admin, cadastro) já nasce com a assinatura do modelo, com o nome da caixa e o endereço (`automaticMailboxSignature`). Cargo e telefone cada pessoa completa em Configurações › Conta. Enquanto a assinatura não for editada, ela acompanha a troca de nome do perfil. Domínios fora dessas listas não recebem assinatura automática. Para incluir um domínio, acrescente-o em `hostnames` do modelo.
 

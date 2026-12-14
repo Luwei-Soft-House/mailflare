@@ -53,3 +53,21 @@ test("a rename refreshes only an untouched automatic signature", async () => {
 	assert.equal(renamedMailboxSignature("luweidev.com.br", { ...box, signature: null }, "Érico Silva"), undefined, "none");
 	assert.equal(renamedMailboxSignature("nrplay.com.br", { ...box, signature: "x" }, "Érico Silva"), undefined, "no company");
 });
+
+test("the Grupo Luwei model presents the group and its companies", async () => {
+	const { automaticMailboxSignature, companySignatureTemplate } = await import("../src/lib/branding/signature-templates.ts");
+	assert.equal(companySignatureTemplate("grupoluwei.com.br")?.id, "grupo-luwei");
+	assert.equal(companySignatureTemplate("luwei.com.br")?.id, "luwei", "the group domain does not capture luwei.com.br");
+	const html = renderSignature("grupo-luwei", { nome: "Ana <i>", email: "ana@grupoluwei.com.br", telefone: "+55 (79) 99999-0000" });
+	assert.match(html, /grupo-luwei\.png/);
+	assert.match(html, /Ana &lt;i&gt;/);
+	assert.match(html, /href="mailto:ana@grupoluwei\.com\.br"/);
+	assert.match(html, /href="tel:\+5579999990000"/);
+	assert.match(html, /Luwei Software House/);
+	assert.match(html, /Consmed Saúde Ocupacional/);
+	assert.match(html, /href="https:\/\/luwei\.com\.br"/);
+	assert.match(html, /href="https:\/\/consmedaju\.com"/);
+	assert.doesNotMatch(html, />site</, "no group site yet: no dead link");
+	assert.doesNotMatch(renderSignature("grupo-luwei", { nome: "Ana", email: "ana@grupoluwei.com.br" }), />tel</);
+	assert.equal(automaticMailboxSignature("grupoluwei.com.br", { localPart: "ana", displayName: "Ana Lima" }), renderSignature("grupo-luwei", { nome: "Ana Lima", email: "ana@grupoluwei.com.br" }));
+});

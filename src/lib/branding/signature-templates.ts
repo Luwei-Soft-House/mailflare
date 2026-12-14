@@ -4,7 +4,7 @@
  * assinatura da caixa e por scripts/assinatura-luwei.mjs.
  */
 
-export type SignatureTemplateId = "luwei" | "consmed";
+export type SignatureTemplateId = "luwei" | "consmed" | "grupo-luwei";
 
 export type SignatureFields = {
 	nome: string;
@@ -16,6 +16,7 @@ export type SignatureFields = {
 export type SignatureCompany = {
 	/** Nome exibido na assinatura. */
 	nome: string;
+	/** Vazio enquanto a empresa não tem site: a linha e o link da logo somem. */
 	site: string;
 	endereco?: string;
 	/** Telefones fixos da empresa, exibidos em todas as assinaturas. */
@@ -138,10 +139,61 @@ function renderConsmed(fields: SignatureFields): string {
 	].join("");
 }
 
+/** Holding: a assinatura apresenta o grupo e as empresas que o compõem. */
+export const GRUPO_LUWEI: SignatureCompany = { nome: "Grupo Luwei", site: "" };
+
+/** Empresas do grupo, na ordem em que aparecem no rodapé da assinatura. */
+export const GRUPO_LUWEI_EMPRESAS = [
+	{ nome: "Luwei Software House", site: LUWEI.site, logo: "luwei-mark.png", largura: 57, altura: 30 },
+	{ nome: "Consmed Saúde Ocupacional", site: CONSMED.site, logo: "consmed-horizontal.png", largura: 126, altura: 30 },
+];
+
+function renderGrupoLuwei(fields: SignatureFields): string {
+	const nome = clean(fields.nome);
+	const email = clean(fields.email);
+	const cargo = clean(fields.cargo);
+	const telefone = clean(fields.telefone);
+	const ink = "#3d3546";
+	const accent = "#d6125f";
+	const muted = "#6a6274";
+	const site = clean(GRUPO_LUWEI.site);
+	const logo = `<img src="${ASSETS}/grupo-luwei.png" width="150" height="85" alt="Grupo Luwei" style="display:block;border:0;width:150px;height:auto;">`;
+	const empresas = GRUPO_LUWEI_EMPRESAS.map((empresa, index) => [
+		`<td valign="middle" style="padding:0 ${index < GRUPO_LUWEI_EMPRESAS.length - 1 ? 18 : 0}px 0 0;">`,
+		`<a href="${siteHref(empresa.site)}" style="text-decoration:none;"><img src="${ASSETS}/${empresa.logo}" width="${empresa.largura}" height="${empresa.altura}" alt="${esc(empresa.nome)}" style="display:block;border:0;width:${empresa.largura}px;height:auto;"></a>`,
+		`<div style="${FONT}font-size:10px;line-height:14px;color:${muted};padding:4px 0 0 0;">${link(siteHref(empresa.site), empresa.nome, muted)}</div>`,
+		`</td>`,
+	].join("")).join("");
+	return [
+		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">`,
+		`<tr>`,
+		`<td valign="middle" style="padding:0 16px 0 0;">${site ? `<a href="${siteHref(site)}" style="text-decoration:none;">${logo}</a>` : logo}</td>`,
+		`<td valign="middle" width="3" style="width:3px;padding:0;background-color:#c81d77;font-size:0;line-height:0;">&nbsp;</td>`,
+		`<td valign="middle" style="padding:0 0 0 16px;">`,
+		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">`,
+		`<tr><td style="${FONT}font-size:17px;line-height:22px;font-weight:700;color:#16121b;padding:0;">${esc(nome)}</td></tr>`,
+		cargo ? `<tr><td style="${FONT}font-size:13px;line-height:19px;color:${ink};padding:0;">${esc(cargo)}</td></tr>` : "",
+		`<tr><td style="${FONT}font-size:13px;line-height:19px;font-weight:600;color:#8b3dff;padding:0 0 8px 0;">Grupo <span style="color:#e0246f;">Luwei</span></td></tr>`,
+		email ? contactRow("e-mail", link(`mailto:${email}`, email, ink), accent, muted) : "",
+		telefone ? contactRow("tel", link(`tel:${telHref(telefone)}`, telefone, ink), accent, muted) : "",
+		site ? contactRow("site", link(siteHref(site), siteLabel(site), ink), accent, muted) : "",
+		`</table>`,
+		`</td>`,
+		`</tr>`,
+		`<tr><td colspan="3" style="${FONT}font-size:10px;line-height:14px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:${ink};padding:12px 0 0 0;">Criamos o novo. Valorizamos pessoas. Construímos legados.</td></tr>`,
+		`<tr><td colspan="3" style="padding:8px 0 0 0;font-size:0;line-height:0;">${stripe(["#5b1fff", "#8b3dff", "#e0246f", "#ff2e3d", "#ff7a1a"], 400)}</td></tr>`,
+		`<tr><td colspan="3" style="${FONT}font-size:9px;line-height:13px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#9a92a4;padding:12px 0 6px 0;">Empresas do grupo</td></tr>`,
+		`<tr><td colspan="3" style="padding:0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>${empresas}</tr></table></td></tr>`,
+		`<tr><td colspan="3" style="${FONT}font-size:10px;line-height:15px;color:#9a92a4;padding:10px 0 0 0;">Esta mensagem pode conter informações confidenciais. Se você a recebeu por engano, avise o remetente e apague-a.</td></tr>`,
+		`</table>`,
+	].join("");
+}
+
 export const SIGNATURE_TEMPLATES: SignatureTemplate[] = [
 	// Luwei e os projetos que ela opera (PEFPB, Perícia Paraíba, Zênit).
 	{ id: "luwei", label: "Luwei Software House", company: LUWEI, hostnames: ["luwei.com.br", "luweidev.com.br", "pefpb.com.br", "periciaparaiba.com.br", "softzenit.com.br"], render: renderLuwei },
 	{ id: "consmed", label: "Consmed Saúde e Segurança do Trabalho", company: CONSMED, hostnames: ["consmedaju.com", "redeconsmed.com.br"], render: renderConsmed },
+	{ id: "grupo-luwei", label: "Grupo Luwei", company: GRUPO_LUWEI, hostnames: ["grupoluwei.com.br"], render: renderGrupoLuwei },
 ];
 
 /** O modelo da empresa dona do domínio, ou nenhum quando o domínio não é de uma empresa atendida. */
