@@ -17,10 +17,11 @@ export async function existingTestMailbox(db: AppDatabase, actorId: string, user
 	if (!account) {
 		const legacySuffix = userId.slice("usr_lab_".length);
 		const legacy = await db.select(testAccount).from(users).where(and(
-			eq(users.createdByUserId, actorId), eq(users.role, "user"), eq(users.isPrimaryAdmin, false),
+			eq(users.role, "user"), eq(users.isPrimaryAdmin, false),
 			like(users.email, `lab-%-${legacySuffix}@${TEST_MAILBOX_DOMAIN}`), isNotNull(users.testMailboxExpiresAt),
 		)).orderBy(users.createdAt, users.id);
-		account = legacy.find((row) => legacyTestMailboxUserId(row.email) === userId);
+		const matching = legacy.filter((row) => legacyTestMailboxUserId(row.email) === userId);
+		account = matching.find((row) => row.createdByUserId === actorId) ?? matching[0];
 	}
 	if (!account) return { state: "available" } as const;
 	const legacyId = legacyTestMailboxUserId(account.email);

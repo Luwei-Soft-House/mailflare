@@ -438,5 +438,12 @@ test("PEFPB does not disclose the mailbox of a company created by another admin"
 	assert.equal(response.status, 409);
 	assert.equal((await response.text()).includes("outro@pefpb.com.br"), false);
 	assert.equal((await f.post("api", { ...query, testMailboxRetentionDays: 30, useAllDomains: false })).status, 409);
+	const legacy = "lab-outro-fedcba9876543210@pefpb.com.br";
+	f.database.db.prepare(`INSERT INTO users (id, email, password_hash, name, role, created_by_user_id, test_mailbox_expires_at, created_at)
+		VALUES ('usr_other_legacy_id', ?, 'hash', 'Other', 'user', 'other', ?, 1)`)
+		.run(legacy, Math.floor(Date.now() / 1000) + 86_400);
+	const legacyResponse = await f.get({ ...query, testMailboxCompanyId: "LAB-E-fedcba9876543210" });
+	assert.equal(legacyResponse.status, 409);
+	assert.equal((await legacyResponse.text()).includes(legacy), false);
 	assert.equal(f.calls.length, 0);
 });
