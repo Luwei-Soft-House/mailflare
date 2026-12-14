@@ -1,4 +1,4 @@
-import { testMailboxExpiry } from "@/lib/accounts/test-expiration";
+import { legacyTestMailboxUserId, shortTestMailboxBase, testMailboxExpiry, testMailboxUserId } from "@/lib/accounts/test-expiration";
 import { automaticMailboxSignature } from "@/lib/branding/signature-templates";
 import { eq, inArray } from "drizzle-orm";
 import { isUniqueConstraintError } from "@/lib/database-errors";
@@ -15,6 +15,7 @@ import { getAccountSeatError } from "@/lib/licenses/seats";
 import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import type { CreateUserAccountInput } from "./types";
 import { accountListItemFromUser, domainOwnerIdsForAdmin, getDomainForAdmin } from "./utils";
+import { availableTestMailboxEmail, existingTestMailbox } from "./test-mailboxes";
 
 type AccountAdminActor = {
 	id: string;
@@ -33,10 +34,25 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	if (!primaryDomain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
 	const username = input.username.toLowerCase().trim();
 	const email = `${username}@${primaryDomain.hostname}`;
+	const now = new Date();
+	const shortId = input.testMailboxCompanyId ? testMailboxUserId(input.testMailboxCompanyId) : null;
+	const shortBase = shortId ? shortTestMailboxBase(username) : null;
+	if (input.testMailboxCompanyId && (!shortBase || input.testMailboxRetentionDays === undefined)) {
+		return NextResponse.json({ error: "Informe um nome de caixa e a retenção do PEFPB Lab" }, { status: 400 });
+	}
 	const expiresAt = input.testMailboxRetentionDays === undefined ? null :
-		testMailboxExpiry(email, input.role, input.testMailboxRetentionDays, new Date());
+		testMailboxExpiry(email, input.role, input.testMailboxRetentionDays, now, shortId ?? undefined);
 	if (input.testMailboxRetentionDays !== undefined && (!expiresAt || primaryDomain.status !== "active" || input.useAllDomains || input.aliases.length)) {
 		return NextResponse.json({ error: "Expiração exige uma única caixa de teste PEFPB em domínio ativo" }, { status: 400 });
+	}
+	// Older clients keep their address format, while newly created test accounts share the same unique ID.
+	const testUserId = expiresAt ? shortId ?? legacyTestMailboxUserId(email) : null;
+	if (testUserId) {
+		const existing = await existingTestMailbox(db, adminUserId, testUserId, now);
+		if (existing.state !== "available") return NextResponse.json({ error: "Caixa de teste indisponível para essa empresa" }, { status: 409 });
+		if (shortBase && await availableTestMailboxEmail(db, primaryDomain, shortBase) !== email) {
+			return NextResponse.json({ error: "Consulte novamente o endereço de teste disponível" }, { status: 409 });
+		}
 	}
 	const requested = [{ domainId: primaryDomain.id, localPart: username }, ...input.aliases];
 	const ownedDomains = await db.select().from(domains).where(inArray(domains.userId, domainOwnerIds));
@@ -67,7 +83,7 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 		return NextResponse.json({ error: "An email address is already assigned to a mailbox or alias" }, { status: 409 });
 	}
 
-	const userId = newId("usr");
+	const userId = testUserId ?? newId("usr");
 	const mailboxId = newId("mbx");
 	const mailbox = { id: mailboxId, userId, domainId: primaryDomain.id, localPart: username, displayName: username, useAllDomains: input.useAllDomains, signature: automaticMailboxSignature(primaryDomain.hostname, { localPart: username, displayName: username }) };
 	const changes: CfEmailRoutingRuleChange[] = [];
