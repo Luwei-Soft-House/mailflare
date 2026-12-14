@@ -86,10 +86,12 @@ export function accountListItemFromUser(user: {
 	createdAt: Date;
 	lastSignInAt?: Date | null;
 	deletedAt?: Date | null;
+	testMailboxExpiresAt?: Date | null;
 }) {
 	return {
 		id: user.id,
 		email: user.email,
+		testMailboxExpiresAt: user.testMailboxExpiresAt?.toISOString() ?? null,
 		name: user.name,
 		resetEmail: user.resetEmail,
 		role: user.role,

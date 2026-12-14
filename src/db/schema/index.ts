@@ -66,6 +66,7 @@ export const users = sqliteTable("users", {
 	// Set when an admin deletes the account. The account is also `disabled` and can be restored until the
 	// retention window ends, after which the scheduled purge removes it and its data.
 	deletedAt: timestamp("deleted_at"),
+	testMailboxExpiresAt: timestamp("test_mailbox_expires_at"),
 	createdByUserId: text("created_by_user_id").references((): AnySQLiteColumn => users.id, { onDelete: "set null" }),
 	createdAt: timestamp("created_at")
 		.notNull()

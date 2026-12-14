@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, like, lte } from "drizzle-orm";
 import { queueGoogleCalendarPush, withoutGoogleIds } from "@/lib/google-calendar/sync";
 import { getDb } from "@/db";
 import { calendarEvents, driveItems, mailboxes, messageAttachments, messages, sessions, users } from "@/db/schema";
@@ -10,6 +10,7 @@ import { newId } from "@/lib/ids";
 import { getAccountSeatError } from "@/lib/licenses/seats";
 import { removeMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import { avatarKeyFor } from "@/app/api/profile/avatar/utils";
+import { isExpiredTestMailbox } from "./test-expiration";
 import { getAccountPurgeCutoff } from "./deletion-utils";
 import type { DeleteAccountsInput, DeleteAccountsResult } from "./deletion-types";
 import { deleteUnreferencedObjects } from "@/lib/drive/shared-objects";
@@ -96,13 +97,14 @@ export async function restoreAccount(env: CloudflareEnv, actor: SessionUser, id:
 	return { ok: true, deleted: 0 };
 }
 
-async function purgeAccount(env: CloudflareEnv, account: typeof users.$inferSelect): Promise<void> {
+async function purgeAccount(env: CloudflareEnv, account: typeof users.$inferSelect, requireRoutingCleanup = false): Promise<void> {
 	const db = getDb(env);
 	const owned = await db.select().from(mailboxes).where(eq(mailboxes.userId, account.id));
 	for (const mailbox of owned) {
 		try {
 			await removeMailboxDomainRouting(env, db, mailbox);
 		} catch (error) {
+			if (requireRoutingCleanup) throw error;
 			console.error("Account purge: could not remove routing", { mailboxId: mailbox.id, error });
 		}
 	}
@@ -124,8 +126,28 @@ async function purgeAccount(env: CloudflareEnv, account: typeof users.$inferSele
 export async function runAccountRetention(env: CloudflareEnv, now = new Date()): Promise<number> {
 	const db = getDb(env);
 	const expired = await db.select().from(users).where(and(isNotNull(users.deletedAt), lte(users.deletedAt, getAccountPurgeCutoff(now)))).limit(20);
+	const testAccounts = await db.select().from(users).where(and(
+		eq(users.role, "user"), eq(users.isPrimaryAdmin, false), like(users.email, "lab-%@pefpb.com.br"),
+		lte(users.testMailboxExpiresAt, now),
+	)).limit(20);
 	let removed = 0;
+	for (const account of testAccounts) {
+		if (!isExpiredTestMailbox(account, now)) continue;
+		try {
+			const [target] = await db.update(users).set({ disabled: true, deletedAt: account.deletedAt ?? now })
+				.where(and(eq(users.id, account.id), eq(users.email, account.email), eq(users.role, "user"),
+					eq(users.isPrimaryAdmin, false), lte(users.testMailboxExpiresAt, now))).returning();
+			if (!target) continue;
+			await db.delete(sessions).where(eq(sessions.userId, target.id));
+			await purgeAccount(env, target, true);
+			removed += 1;
+		} catch (error) {
+			console.error("Expiração da conta de teste PEFPB falhou", { userId: account.id, error });
+		}
+	}
+	const handled = new Set(testAccounts.map((account) => account.id));
 	for (const account of expired) {
+		if (handled.has(account.id)) continue;
 		try {
 			await purgeAccount(env, account);
 			removed += 1;

@@ -271,6 +271,7 @@ export const createMailboxAliasSchema = z.object({
 });
 
 export const createUserAccountSchema = z.object({
+	testMailboxRetentionDays: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional(),
 	username: z.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9._%+-]+$/),
 	domainId: z.string().min(1),
 	password: z.string().min(8).max(128),

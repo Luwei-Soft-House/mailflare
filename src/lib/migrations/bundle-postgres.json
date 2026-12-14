@@ -406,6 +406,12 @@
       "statements": [
         "UPDATE \"app_settings\" SET \"outbound_attachment_max_mb\" = 50 WHERE \"outbound_attachment_max_mb\" = 25;"
       ]
+    },
+    {
+      "name": "0016_pefpb_test_mail_expiry.sql",
+      "statements": [
+        "ALTER TABLE \"users\" ADD COLUMN \"test_mailbox_expires_at\" bigint;"
+      ]
     }
   ]
 }
