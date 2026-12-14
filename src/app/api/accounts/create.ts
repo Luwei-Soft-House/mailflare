@@ -1,3 +1,4 @@
+import { testMailboxExpiry } from "@/lib/accounts/test-expiration";
 import { automaticMailboxSignature } from "@/lib/branding/signature-templates";
 import { eq, inArray } from "drizzle-orm";
 import { isUniqueConstraintError } from "@/lib/database-errors";
@@ -32,6 +33,11 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	if (!primaryDomain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
 	const username = input.username.toLowerCase().trim();
 	const email = `${username}@${primaryDomain.hostname}`;
+	const expiresAt = input.testMailboxRetentionDays === undefined ? null :
+		testMailboxExpiry(email, input.role, input.testMailboxRetentionDays, new Date());
+	if (input.testMailboxRetentionDays !== undefined && (!expiresAt || primaryDomain.status !== "active" || input.useAllDomains || input.aliases.length)) {
+		return NextResponse.json({ error: "Expiração exige uma única caixa de teste PEFPB em domínio ativo" }, { status: 400 });
+	}
 	const requested = [{ domainId: primaryDomain.id, localPart: username }, ...input.aliases];
 	const ownedDomains = await db.select().from(domains).where(inArray(domains.userId, domainOwnerIds));
 	const byId = new Map(ownedDomains.map((domain) => [domain.id, domain]));
@@ -70,6 +76,7 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 		const accountInsert = db.insert(users).values({
 			id: userId, email, passwordHash: hashPassword(input.password), mustChangePassword: true, name: username,
 			role: input.role, createdByUserId: adminUserId, remoteContentMode: "ask",
+			testMailboxExpiresAt: expiresAt,
 		}).returning();
 		const mailboxInsert = db.insert(mailboxes).values(mailbox);
 		// Five bound columns per alias: 20 rows fit D1's 100-parameter limit.

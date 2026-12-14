@@ -111,6 +111,15 @@ Admin API keys cannot read or send mail. Enable **Allow MCP access** when creati
 | `storage` | `GET /api/v1/storage` | Active object storage (R2, Backblaze B2, AWS S3 or local files) |
 | `storage` | `POST /api/v1/storage` | Write, read and delete a test object to verify storage |
 
+### Temporary PEFPB test accounts
+
+For a single synthetic `lab-…-<16 hex digits>@pefpb.com.br` user with no aliases, send
+`testMailboxRetentionDays: 30 | 60 | 90` when creating the account. Before provisioning,
+check the `testMailboxRetentionDays` capability in `GET /api/v1/accounts`.
+The account response includes `testMailboxExpiresAt`. The daily account maintenance
+removes expired test accounts, their mailboxes and the associated routing. A lookup
+does not renew expiration. Ordinary accounts have no expiration.
+
 ### Choose aliases when creating an account
 
 In **Admin > Accounts > New account**, the primary address is assigned by default.

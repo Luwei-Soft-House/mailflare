@@ -15,6 +15,7 @@ await build({
 			export { applyMigrations } from "./server/runtime/migrate.ts";
 			export { getDb } from "./src/db/index.ts";
 			export { createSession } from "./src/lib/auth/session.ts";
+			export { runAccountRetention } from "./src/lib/accounts/deletion.ts";
 			export { generateApiKey } from "./src/lib/api-keys.ts";
 			export { createUserAccountSchema } from "./src/lib/validators.ts";
 			export { POST as dashboardCreate } from "./src/app/api/accounts/route.ts";
@@ -39,7 +40,7 @@ await build({
 });
 const {
 	SqliteDatabase, applyMigrations, getDb, createSession, generateApiKey, createUserAccountSchema,
-	dashboardCreate, apiCreate, registerAdminMcpTools, getMailboxDomainAddresses, resolveInboundAddress, getAuthorizedSenderAddress,
+	dashboardCreate, apiCreate, runAccountRetention, registerAdminMcpTools, getMailboxDomainAddresses, resolveInboundAddress, getAuthorizedSenderAddress,
 } = await import(pathToFileURL(join(directory, "entry.mjs")).href);
 const key = await generateApiKey();
 
@@ -328,3 +329,27 @@ for (const kind of ["dashboard", "api"]) {
 		assert.equal((await f.post(kind, { username: "solo", domainId: "two", useAllDomains: false }, token)).status, 201);
 	});
 }
+
+test("PEFPB expires test accounts and routing without touching ordinary accounts", async (t) => {
+	const f = await fixture(t);
+	f.env.BUCKET = { delete: async () => {} };
+	f.database.db.exec("UPDATE domains SET hostname = 'pefpb.com.br' WHERE id = 'one'");
+	const response = await f.post("api", {
+		username: "lab-empresa-0123456789abcdef", testMailboxRetentionDays: 60, useAllDomains: false,
+	});
+	assert.equal(response.status, 201);
+	const { account } = await response.json();
+	const expiry = new Date(account.testMailboxExpiresAt);
+	assert.ok(expiry.getTime() > Date.now());
+	assert.equal((await f.post("api", {
+		username: "contato", testMailboxRetentionDays: 60, useAllDomains: false,
+	})).status, 400);
+	assert.equal((await f.post("api", { username: "contato", useAllDomains: false })).status, 201);
+	assert.equal(await runAccountRetention(f.env, new Date(expiry.getTime() - 1)), 0);
+	assert.equal(await runAccountRetention(f.env, expiry), 1);
+	assert.equal(await runAccountRetention(f.env, expiry), 0);
+	assert.equal(f.database.db.prepare("SELECT COUNT(*) AS total FROM users WHERE id = ?").get(account.id).total, 0);
+	assert.equal(f.database.db.prepare("SELECT COUNT(*) AS total FROM mailboxes WHERE user_id = ?").get(account.id).total, 0);
+	assert.equal(f.database.db.prepare("SELECT COUNT(*) AS total FROM users WHERE email = ?").get("contato@pefpb.com.br").total, 1);
+	assert.equal(f.currentRules.some((rule) => rule.matchers[0].value === account.email), false);
+});
