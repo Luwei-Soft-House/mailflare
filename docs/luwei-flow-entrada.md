@@ -9,8 +9,9 @@ Contrato do lado do Flow: `docs/integracoes/produto-acesso.md` no repositório `
 1. O Flow abre `https://mail.luwei.com.br/api/auth/luwei-flow/entrada?codigo=<43 caracteres>` em nova aba. O código vale 60 segundos e uma única troca.
 2. Este servidor troca o código na função `produto-acesso` do Flow, com a chave do produto, e recebe só a identidade: identificador da pessoa no Flow, e-mail confirmado, empresa e sessão do Flow. Nenhum token do Flow chega aqui.
 3. A conta é encontrada pelo vínculo (`users.flow_user_id`). Sem vínculo, o primeiro é feito quando o e-mail confirmado no Flow é igual ao endereço de login de uma conta ativa ainda não vinculada.
-4. A sessão criada guarda a sessão e a empresa do Flow. A cada 15 minutos de uso o servidor reconsulta o Flow:
-5. O servidor responde com o cookie da sessão e leva o navegador a `/login?flow=entrada`. Essa tela busca o token da sessão nova pelo caminho da troca de conta (`POST /api/auth/switch`, cookie httpOnly, mesma origem), guarda no lugar do token de um login anterior e só então abre a caixa de entrada. Sem esse passo o cliente web seguiria mandando o token antigo, que vale mais que o cookie, e a pessoa veria a conta anterior. Se a troca falhar, o token antigo é apagado e a sessão segue só pelo cookie.
+4. Este pedido ainda não abre sessão nem mexe na que o navegador tem. O servidor guarda quem vai entrar num cookie httpOnly assinado (`ep_flow_entry`, 5 minutos) e leva o navegador a `/login?flow=entrada`, que mostra o nome e o endereço da conta e pede "Continuar". Se o navegador já tem outra conta aberta, a tela avisa da troca. "Cancelar" apaga a entrada pendente e deixa tudo como estava.
+5. No "Continuar" (`POST /api/auth/luwei-flow/confirmar`, só da própria origem) a conta é relida, a sessão é criada e o token volta para o cliente web, que o guarda no lugar do de um login anterior. Sem isso o token antigo seguiria valendo mais que o cookie novo.
+6. A sessão criada guarda a sessão e a empresa do Flow. A cada 15 minutos de uso o servidor reconsulta o Flow:
    - confirmada: continua;
    - negada (saiu do Flow, perdeu a concessão, foi inativada): a sessão é apagada;
    - Flow fora do ar: o pedido é recusado e a sessão fica para a tentativa seguinte.
@@ -19,6 +20,7 @@ Toda recusa leva à tela de login com um aviso genérico.
 
 ## Regras
 
+- Toda entrada pede confirmação na tela (decisão de 15/12/2026). Um link de entrada aberto por engano ou mandado por outra pessoa não troca a conta do navegador sem que a conta apareça e seja aceita.
 - Não cria conta. Quem não tem conta no Luwei Mail não entra pelo Flow.
 - Não troca vínculo. Conta já vinculada a outra pessoa do Flow é recusada.
 - Conta desativada ou excluída não entra.

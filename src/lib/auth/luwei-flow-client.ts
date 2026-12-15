@@ -1,33 +1,29 @@
 "use client";
 
-import { clearClientSessionToken, setClientSessionToken } from "@/lib/auth/client";
+import { setClientSessionToken } from "@/lib/auth/client";
 
 /**
- * Depois da entrada pelo Luwei Flow o cookie já é o da sessão nova, mas o navegador pode
- * guardar o token de um login anterior, que o cliente web manda em todo pedido e que vale
- * mais que o cookie. Busca o token da sessão nova pelo mesmo caminho da troca de conta
- * (cookie httpOnly, mesma origem) e o guarda no lugar do antigo.
- *
- * Os pedidos saem sem `Authorization` de propósito: quem responde é o cookie novo.
- * Se a troca falhar, o token antigo é apagado e a sessão segue só pelo cookie.
+ * Confirma a entrada pelo Luwei Flow e guarda o token da sessão nova no lugar do que o
+ * navegador tinha. O pedido sai sem `Authorization` de propósito: quem identifica a entrada
+ * é o cookie httpOnly da entrada pendente, não a sessão antiga. Se a confirmação for
+ * recusada, nada muda: a sessão anterior e o token dela seguem como estavam.
  */
-export async function syncLuweiFlowSession(userId: string): Promise<boolean> {
+export async function confirmLuweiFlowEntry(): Promise<boolean> {
 	try {
-		const res = await fetch("/api/auth/switch", {
-			method: "POST",
-			credentials: "same-origin",
-			cache: "no-store",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ userId }),
-		});
+		const res = await fetch("/api/auth/luwei-flow/confirmar", { method: "POST", credentials: "same-origin", cache: "no-store" });
 		const data = (await res.json().catch(() => ({}))) as { token?: unknown };
-		if (res.ok && typeof data.token === "string" && data.token) {
-			setClientSessionToken(data.token);
-			return true;
-		}
+		if (!res.ok || typeof data.token !== "string" || !data.token) return false;
+		setClientSessionToken(data.token);
+		return true;
 	} catch {
-		// cai na limpeza abaixo
+		return false;
 	}
-	clearClientSessionToken();
-	return false;
+}
+
+export async function cancelLuweiFlowEntry(): Promise<void> {
+	try {
+		await fetch("/api/auth/luwei-flow/confirmar", { method: "DELETE", credentials: "same-origin", cache: "no-store" });
+	} catch {
+		// o cookie da entrada pendente expira sozinho em 5 minutos
+	}
 }

@@ -97,3 +97,13 @@ export async function resolveLuweiFlowUser(
 	const [after] = await db.select().from(users).where(eq(users.id, candidate.id)).limit(1);
 	return after?.flowUserId === identity.flowUserId ? usable(after) : null;
 }
+
+/**
+ * A conta que espera confirmação na tela de entrada. Relida no primário a cada passo: entre a
+ * troca do código e o clique a conta pode ter sido desativada ou perdido o vínculo.
+ */
+export async function getLuweiFlowPendingUser(env: CloudflareEnv, userId: string): Promise<typeof users.$inferSelect | null> {
+	const db = getDb({ DB: env.DB_PRIMARY ?? env.DB });
+	const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+	return user && !user.disabled && !user.deletedAt && user.flowUserId ? user : null;
+}

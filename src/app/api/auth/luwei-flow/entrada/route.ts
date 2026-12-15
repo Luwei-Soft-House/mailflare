@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getEnv } from "@/lib/cloudflare";
-import { ACCOUNTS_COOKIE, cookieOptions, rememberLogin } from "@/lib/auth/accounts";
-import { recordAuthActivity } from "@/lib/auth/activity";
+import { cookieOptions } from "@/lib/auth/accounts";
 import { isLuweiFlowEntryConfigured, redeemLuweiFlowCode, resolveLuweiFlowUser } from "@/lib/auth/luwei-flow";
+import { LUWEI_FLOW_PENDING_COOKIE, LUWEI_FLOW_PENDING_SECONDS, sealLuweiFlowPendingEntry } from "@/lib/auth/luwei-flow-pending";
 import { LUWEI_FLOW_CODE_PATTERN } from "@/lib/auth/luwei-flow-utils";
 import { allowLoginAttempt } from "@/lib/auth/rate-limit";
-import { createSession, SESSION_COOKIE } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +19,12 @@ function leave(request: Request, path: "/login?flow=entrada" | "/login?flow=nega
 /**
  * Entrada pelo Luwei Flow: `GET /api/auth/luwei-flow/entrada?codigo=<43 caracteres>`.
  * Toda recusa leva à mesma tela de login, sem dizer o motivo.
- * A entrada aceita passa pela tela de login com `flow=entrada`, que troca o token guardado
- * no navegador pelo da sessão nova antes de abrir a caixa de entrada: o cliente web manda
- * esse token em todo pedido, e o de um login anterior valeria mais que o cookie novo.
+ *
+ * Este pedido não abre sessão nem mexe na sessão que o navegador já tem. Ele troca o código,
+ * guarda quem vai entrar num cookie assinado de 5 minutos e leva à tela de confirmação
+ * (`/login?flow=entrada`); a sessão nasce em `POST /api/auth/luwei-flow/confirmar`, depois
+ * de a pessoa ver a conta e aceitar. Um link de entrada vindo de outra pessoa não troca a
+ * conta de ninguém sem esse aceite.
  */
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -36,12 +37,12 @@ export async function GET(request: Request) {
 	const user = await resolveLuweiFlowUser(env, identity);
 	if (!user) return leave(request, "/login?flow=negado");
 
-	const token = await createSession(env, user.id, { flowSessionId: identity.flowSessionId, flowEmpresaId: identity.empresaId });
-	await recordAuthActivity(env, { action: "auth.luwei_flow_login", userId: user.id, request });
-
+	const pending = await sealLuweiFlowPendingEntry(env.LUWEI_FLOW_ACCESS_KEY as string, {
+		userId: user.id,
+		flowSessionId: identity.flowSessionId,
+		flowEmpresaId: identity.empresaId,
+	});
 	const response = leave(request, "/login?flow=entrada");
-	response.cookies.set(SESSION_COOKIE, token, cookieOptions());
-	const jar = await cookies();
-	await rememberLogin(env, response, jar.get(ACCOUNTS_COOKIE)?.value, token, jar.get(SESSION_COOKIE)?.value);
+	response.cookies.set(LUWEI_FLOW_PENDING_COOKIE, pending, cookieOptions(LUWEI_FLOW_PENDING_SECONDS));
 	return response;
 }

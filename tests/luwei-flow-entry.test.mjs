@@ -20,12 +20,12 @@ const fixtures = await Promise.all([
 		name: "luwei-flow-client",
 		entryPoint: "src/lib/auth/luwei-flow-client.ts",
 		mocks: {
-			"@/lib/auth/client": `export function setClientSessionToken(token){globalThis.luweiFlowClient.push(["set",token])}
-				export function clearClientSessionToken(){globalThis.luweiFlowClient.push(["clear"])}`,
+			"@/lib/auth/client": `export function setClientSessionToken(token){globalThis.luweiFlowClient.push(["set",token])}`,
 		},
 	}),
+	loadFixture({ name: "luwei-flow-pending", entryPoint: "src/lib/auth/luwei-flow-pending.ts", mocks: {} }),
 ]);
-const [utils, flow, session, client] = await Promise.all(fixtures.map((fixture) => fixture.import()));
+const [utils, flow, session, client, pending] = await Promise.all(fixtures.map((fixture) => fixture.import()));
 
 const FLOW_USER = "a1000000-0000-4000-8000-000000000001";
 const OTHER_FLOW_USER = "a2000000-0000-4000-8000-000000000002";
@@ -213,31 +213,62 @@ test("sessão do Flow de conta que perdeu o vínculo ou a chave do produto não 
 	assert.equal(calls.length, 0);
 });
 
-test("o navegador troca o token guardado pelo da sessão aberta pelo Flow", async () => {
+test("a confirmação guarda no navegador o token da sessão aberta pelo Flow", async () => {
 	globalThis.luweiFlowClient = [];
 	const requests = [];
 	globalThis.fetch = async (url, init) => {
 		requests.push({ url, init });
 		return new Response(JSON.stringify({ ok: true, token: "token-novo" }), { status: 200 });
 	};
-	assert.equal(await client.syncLuweiFlowSession("u1"), true);
+	assert.equal(await client.confirmLuweiFlowEntry(), true);
 	assert.deepEqual(globalThis.luweiFlowClient, [["set", "token-novo"]]);
-	assert.equal(requests[0].url, "/api/auth/switch");
-	assert.deepEqual(JSON.parse(requests[0].init.body), { userId: "u1" });
-	// Sem Authorization: quem responde é o cookie novo, não o token antigo do navegador.
-	assert.deepEqual(Object.keys(requests[0].init.headers), ["Content-Type"]);
+	assert.equal(requests[0].url, "/api/auth/luwei-flow/confirmar");
+	assert.equal(requests[0].init.method, "POST");
+	// Sem Authorization: quem identifica a entrada é o cookie da entrada pendente, não o token antigo.
+	assert.equal(requests[0].init.headers, undefined);
 });
 
-test("sem o token novo, o token antigo do navegador é apagado", async () => {
+test("confirmação recusada não mexe no token que o navegador já tinha", async () => {
 	for (const answer of [
-		() => new Response(JSON.stringify({ error: "Sign in again to use this account" }), { status: 401 }),
+		() => new Response(JSON.stringify({ error: "Denied" }), { status: 403 }),
 		() => new Response(JSON.stringify({ ok: true }), { status: 200 }),
 		() => new Response("<html>", { status: 200 }),
 		() => { throw new Error("rede"); },
 	]) {
 		globalThis.luweiFlowClient = [];
 		globalThis.fetch = async () => answer();
-		assert.equal(await client.syncLuweiFlowSession("u1"), false);
-		assert.deepEqual(globalThis.luweiFlowClient, [["clear"]]);
+		assert.equal(await client.confirmLuweiFlowEntry(), false);
+		assert.deepEqual(globalThis.luweiFlowClient, []);
 	}
+});
+
+test("a entrada pendente só abre inteira, com a mesma chave e dentro do prazo", async () => {
+	const key = "k".repeat(40);
+	const entry = { userId: "u1", flowSessionId: FLOW_SESSION, flowEmpresaId: EMPRESA };
+	const now = 1_800_000_000_000;
+	const sealed = await pending.sealLuweiFlowPendingEntry(key, entry, now);
+	assert.deepEqual(await pending.openLuweiFlowPendingEntry(key, sealed, now + 299_000), entry);
+	assert.equal(await pending.openLuweiFlowPendingEntry(key, sealed, now + 300_000), null);
+	assert.equal(await pending.openLuweiFlowPendingEntry("x".repeat(40), sealed, now), null);
+	assert.equal(await pending.openLuweiFlowPendingEntry(undefined, sealed, now), null);
+	assert.equal(await pending.openLuweiFlowPendingEntry(key, undefined, now), null);
+	assert.equal(await pending.openLuweiFlowPendingEntry(key, "", now), null);
+	assert.equal(await pending.openLuweiFlowPendingEntry(key, "abc", now), null);
+	assert.equal(await pending.openLuweiFlowPendingEntry(key, `${sealed}.x`, now), null);
+
+	// Carga trocada com a assinatura antiga: outra conta não entra.
+	const [, signature] = sealed.split(".");
+	const forged = Buffer.from(JSON.stringify({ u: "u2", s: FLOW_SESSION, e: EMPRESA, x: now + 300_000 })).toString("base64url");
+	assert.equal(await pending.openLuweiFlowPendingEntry(key, `${forged}.${signature}`, now), null);
+});
+
+test("a conta à espera do aceite é relida: desativada, apagada ou sem vínculo não entra", async () => {
+	addUser("u1", "a@exemplo.test", { flowUserId: FLOW_USER });
+	addUser("u2", "b@exemplo.test", { flowUserId: OTHER_FLOW_USER, disabled: 1 });
+	addUser("u3", "c@exemplo.test");
+	const dbEnv = { ...env, DB: {} };
+	assert.equal((await flow.getLuweiFlowPendingUser(dbEnv, "u1")).email, "a@exemplo.test");
+	assert.equal(await flow.getLuweiFlowPendingUser(dbEnv, "u2"), null);
+	assert.equal(await flow.getLuweiFlowPendingUser(dbEnv, "u3"), null);
+	assert.equal(await flow.getLuweiFlowPendingUser(dbEnv, "nao-existe"), null);
 });
