@@ -26,8 +26,13 @@ const fixtures = await Promise.all([
 	}),
 	loadFixture({ name: "luwei-flow-pending", entryPoint: "src/lib/auth/luwei-flow-pending.ts", mocks: {} }),
 	loadFixture({ name: "luwei-flow-push", entryPoint: "src/lib/push/server.ts", mocks }),
+	loadFixture({
+		name: "luwei-flow-realtime",
+		entryPoint: "server/runtime/realtime.ts",
+		mocks: { "@/lib/realtime/revision": "export async function getUserMailRevision(){return 'r1'}" },
+	}),
 ]);
-const [utils, flow, session, client, pending, push] = await Promise.all(fixtures.map((fixture) => fixture.import()));
+const [utils, flow, session, client, pending, push, realtime] = await Promise.all(fixtures.map((fixture) => fixture.import()));
 
 const FLOW_USER = "a1000000-0000-4000-8000-000000000001";
 const OTHER_FLOW_USER = "a2000000-0000-4000-8000-000000000002";
@@ -336,4 +341,59 @@ test("notificação push de sessão aberta pelo Flow só sai com a reverificaç�
 	assert.deepEqual(delivered, ["senha"], "quem perdeu a concessão não recebe mais assunto e remetente");
 	assert.equal(sessionCount(), 1);
 	assert.ok(await session.getSessionFromToken(pushEnv, senha));
+});
+
+test("a conexão em tempo real de sessão do Flow recebe prazo; a por senha não", async () => {
+	addUser("u1", "pessoa@exemplo.test", { flowUserId: FLOW_USER });
+	addUser("u2", "fora@exemplo.test", { disabled: 1 });
+	flowAnswers({ status: 200, body: { ativo: true } });
+	const senha = await session.createSession(env, "u1");
+	const flowToken = await session.createSession(env, "u1", { flowSessionId: FLOW_SESSION, flowEmpresaId: EMPRESA });
+	const desativada = await session.createSession(env, "u2");
+	const now = Date.now();
+
+	assert.deepEqual(await session.getRealtimeAccess(env, senha), { userId: "u1", until: null });
+	assert.equal(await session.getRealtimeAccess(env, desativada), null);
+	assert.equal(await session.getRealtimeAccess(env, "token-que-nao-existe"), null);
+	const fresh = await session.getRealtimeAccess(env, flowToken, now);
+	assert.ok(fresh.until > now + 14 * 60_000 && fresh.until <= now + 15 * 60_000 + 1000);
+
+	// Vencida e confirmada na hora: o prazo conta de agora, não da consulta antiga.
+	sqlite.exec("UPDATE sessions SET flow_checked_at = 1");
+	assert.deepEqual(await session.getRealtimeAccess(env, flowToken, now), { userId: "u1", until: now + 15 * 60_000 });
+	assert.equal(calls.length, 1);
+
+	sqlite.exec("UPDATE sessions SET flow_checked_at = 1");
+	flowAnswers({ status: 200, body: { ativo: false } });
+	assert.equal(await session.getRealtimeAccess(env, flowToken, now), null);
+});
+
+test("conexão em tempo real com prazo vencido é fechada em vez de receber o aviso", () => {
+	const registry = new realtime.RealtimeHubRegistry();
+	const socket = () => {
+		const fake = { sent: [], closed: null, handlers: {}, on(event, handler) { fake.handlers[event] = handler; }, send(data) { fake.sent.push(data); }, close(code) { fake.closed = code; } };
+		return fake;
+	};
+	const senha = socket();
+	const emDia = socket();
+	const vencida = socket();
+	registry.attach("u1", senha);
+	registry.attach("u1", emDia, Date.now() + 60_000);
+	registry.attach("u1", vencida, Date.now() - 1);
+
+	registry.notify("u1", { type: "new_message", subject: "Assunto" });
+	assert.equal(senha.sent.length, 1);
+	assert.equal(emDia.sent.length, 1);
+	assert.deepEqual(vencida.sent, []);
+	assert.equal(vencida.closed, 4401);
+	assert.equal(senha.closed, null);
+
+	// O batimento do cliente também fecha a conexão vencida, mesmo sem e-mail novo.
+	const outra = socket();
+	registry.attach("u1", outra, Date.now() - 1);
+	outra.handlers.message("ping");
+	assert.deepEqual(outra.sent, []);
+	assert.equal(outra.closed, 4401);
+	emDia.handlers.message("ping");
+	assert.deepEqual(emDia.sent.slice(1), ["pong"]);
 });

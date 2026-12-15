@@ -105,6 +105,28 @@ export async function isFlowSessionStillAllowed(
 	return false;
 }
 
+/**
+ * Quem pode abrir a conexão em tempo real e até quando ela vale sem nova consulta. A conexão
+ * fica aberta por horas e não passa pelo servidor a cada aviso; para a sessão aberta pelo
+ * Luwei Flow ela recebe um prazo, e quem a mantém fecha a conexão vencida. O cliente
+ * reconecta sozinho, e a reconexão passa de novo pela reverificação acima.
+ */
+export async function getRealtimeAccess(
+	env: CloudflareEnv,
+	token: string | undefined,
+	now = Date.now(),
+): Promise<{ userId: string; until: number | null } | null> {
+	const session = await getSessionFromToken(env, token);
+	if (!session) return null;
+	const db = getDb({ DB: env.DB_PRIMARY ?? env.DB });
+	const [user] = await db.select({ id: users.id, disabled: users.disabled }).from(users).where(eq(users.id, session.userId)).limit(1);
+	if (!user || user.disabled) return null;
+	if (!session.flowSessionId) return { userId: user.id, until: null };
+	// A linha foi lida antes de uma reverificação que acabou de passar: nesse caso o prazo conta de agora.
+	const checkedAt = session.flowCheckedAt?.getTime() ?? 0;
+	return { userId: user.id, until: (now - checkedAt < LUWEI_FLOW_REVERIFY_MS ? checkedAt : now) + LUWEI_FLOW_REVERIFY_MS };
+}
+
 export async function deleteSession(env: CloudflareEnv, token: string): Promise<void> {
 	const db = getDb(env);
 	const tokenHash = await hashSessionToken(token);

@@ -21,7 +21,7 @@ import { isGmailQueueMessage, processGmailQueueMessage, runScheduledGmailSync } 
 import { isGoogleCalendarQueueMessage, processGoogleCalendarQueueMessage, runScheduledGoogleCalendarSync } from "./src/lib/google-calendar/sync";
 import { processWebhookRetry, type WebhookRetryMessage } from "./src/lib/email/webhooks";
 import { resolveIncomingMail, forwardMessage } from "./src/lib/email/incoming";
-import { getUserFromSession } from "./src/lib/auth/session";
+import { getRealtimeAccess } from "./src/lib/auth/session";
 import { getSessionTokenFromRequest } from "./src/lib/realtime/utils";
 import { inboundAttachmentLimitReasonFromRaw } from "./src/lib/email/inbound-attachments";
 import { hasValidSessionMutationOrigin } from "./src/lib/auth/origin";
@@ -56,14 +56,17 @@ export default {
 				return new Response("Invalid origin", { status: 403 });
 			}
 
-			const user = await getUserFromSession(env, getSessionTokenFromRequest(request));
-			if (!user || user.disabled) {
+			const access = await getRealtimeAccess(env, getSessionTokenFromRequest(request));
+			if (!access) {
 				return new Response("Unauthorized", { status: 401 });
 			}
 
-			const hub = env.REALTIME.getByName(user.id);
+			const hub = env.REALTIME.getByName(access.userId);
 			const hubRequest = new Request("https://mailflare-realtime/connect", request);
-			hubRequest.headers.set("X-Mailflare-Realtime-User", user.id);
+			hubRequest.headers.set("X-Mailflare-Realtime-User", access.userId);
+			// Nunca repassar o que o navegador mandou neste cabeçalho: o prazo é decidido aqui.
+			hubRequest.headers.delete("X-Mailflare-Realtime-Until");
+			if (access.until !== null) hubRequest.headers.set("X-Mailflare-Realtime-Until", String(access.until));
 			return hub.fetch(hubRequest);
 		}
 

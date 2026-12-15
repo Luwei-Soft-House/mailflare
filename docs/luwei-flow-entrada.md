@@ -16,7 +16,7 @@ Contrato do lado do Flow: `docs/integracoes/produto-acesso.md` no repositório `
    - negada (saiu do Flow, perdeu a concessão, foi inativada): a sessão é apagada;
    - Flow fora do ar: o pedido é recusado e a sessão fica para a tentativa seguinte.
 
-   A mesma reconsulta acontece antes de cada notificação push de uma sessão aberta pelo Flow, para quem perdeu a concessão e não voltou a usar o Mail não seguir recebendo assunto e remetente.
+   A mesma reconsulta acontece antes de cada notificação push de uma sessão aberta pelo Flow, para quem perdeu a concessão e não voltou a usar o Mail não seguir recebendo assunto e remetente. A conexão em tempo real dessa sessão recebe o mesmo prazo: vencido, o servidor a fecha (código 4401) em vez de entregar o aviso, o navegador reconecta sozinho e a reconexão passa pela reconsulta.
 
 Toda recusa leva à tela de login com um aviso genérico.
 
@@ -29,6 +29,7 @@ Toda recusa leva à tela de login com um aviso genérico.
 - Segundo fator: a entrada pelo Flow não pede chave de acesso nem código, mesmo em conta que exige segundo fator no login por senha (decisão de 15/12/2026). Quem controla a sessão do Flow de uma pessoa lê o e-mail dela.
 - A reverificação vale só para a sessão aberta pelo Flow. Sessão aberta por senha, chave de acesso ou aplicativo não depende do Flow.
 - Retirar a concessão na T.I. fecha a entrada pelo Flow e derruba a sessão aberta por ele em até 15 minutos. Não impede o login por senha.
+- A concessão é a porta de entrada, não a conta. A sessão aberta pelo Flow é uma sessão comum da conta: pode criar chave de API, senha de aplicativo e chave de MCP como qualquer outra, e essas chaves seguem a conta, não a concessão. Para cortar todo o acesso de uma pessoa ao Luwei Mail (senha, chaves, aplicativos, sessões), desative a conta dela no Mail.
 
 ## Configuração
 
