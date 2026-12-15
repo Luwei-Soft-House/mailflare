@@ -41,6 +41,14 @@ export async function POST(request: Request) {
 	if (!isLuweiFlowEntryConfigured(env) || !(await allowLoginAttempt(env, request))) return answer({ error: "Denied" }, 403);
 
 	const pending = await openLuweiFlowPendingEntry(env.LUWEI_FLOW_ACCESS_KEY, jar.get(LUWEI_FLOW_PENDING_COOKIE)?.value);
+	// A tela diz qual conta mostrou. Se outra aba abriu outra entrada depois, o cookie já é de
+	// outra conta: recusa sem apagar, porque a entrada da outra aba continua valendo.
+	const body = (await request.json().catch(() => null)) as { userId?: unknown } | null;
+	if (pending && body?.userId !== pending.userId) {
+		const response = NextResponse.json({ error: "Denied" }, { status: 409 });
+		response.headers.set("Cache-Control", "no-store");
+		return response;
+	}
 	const user = pending ? await getLuweiFlowPendingUser(env, pending.userId) : null;
 	if (!pending || !user) return answer({ error: "Denied" }, 403);
 

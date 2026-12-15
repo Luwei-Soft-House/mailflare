@@ -78,8 +78,14 @@ export async function getSessionFromToken(
  * Sessão aberta pelo Luwei Flow: passado o intervalo, só continua com a confirmação do Flow.
  * Negada, é apagada; com o Flow fora do ar, o pedido é recusado e a sessão fica para a
  * próxima tentativa, para uma falha curta não derrubar todo mundo.
+ *
+ * Vale também para o que sai sem pedido da pessoa (notificações push): quem perdeu a
+ * concessão e não voltou a usar o Mail não pode seguir recebendo assunto e remetente.
  */
-async function isFlowSessionStillAllowed(env: CloudflareEnv, session: typeof sessions.$inferSelect): Promise<boolean> {
+export async function isFlowSessionStillAllowed(
+	env: CloudflareEnv,
+	session: Pick<typeof sessions.$inferSelect, "id" | "userId" | "flowSessionId" | "flowEmpresaId" | "flowCheckedAt">,
+): Promise<boolean> {
 	const checkedAt = session.flowCheckedAt?.getTime() ?? 0;
 	if (Date.now() - checkedAt < LUWEI_FLOW_REVERIFY_MS) return true;
 	const db = getDb({ DB: env.DB_PRIMARY ?? env.DB });

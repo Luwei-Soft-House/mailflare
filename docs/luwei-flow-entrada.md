@@ -10,11 +10,13 @@ Contrato do lado do Flow: `docs/integracoes/produto-acesso.md` no repositório `
 2. Este servidor troca o código na função `produto-acesso` do Flow, com a chave do produto, e recebe só a identidade: identificador da pessoa no Flow, e-mail confirmado, empresa e sessão do Flow. Nenhum token do Flow chega aqui.
 3. A conta é encontrada pelo vínculo (`users.flow_user_id`). Sem vínculo, o primeiro é feito quando o e-mail confirmado no Flow é igual ao endereço de login de uma conta ativa ainda não vinculada.
 4. Este pedido ainda não abre sessão nem mexe na que o navegador tem. O servidor guarda quem vai entrar num cookie httpOnly assinado (`ep_flow_entry`, 5 minutos) e leva o navegador a `/login?flow=entrada`, que mostra o nome e o endereço da conta e pede "Continuar". Se o navegador já tem outra conta aberta, a tela avisa da troca. "Cancelar" apaga a entrada pendente e deixa tudo como estava.
-5. No "Continuar" (`POST /api/auth/luwei-flow/confirmar`, só da própria origem) a conta é relida, a sessão é criada e o token volta para o cliente web, que o guarda no lugar do de um login anterior. Sem isso o token antigo seguiria valendo mais que o cookie novo.
+5. No "Continuar" (`POST /api/auth/luwei-flow/confirmar`, só da própria origem) a tela diz qual conta mostrou e o servidor recusa se a entrada pendente já for de outra (duas entradas abertas em abas diferentes); a conta é relida, a sessão é criada e o token volta para o cliente web, que o guarda no lugar do de um login anterior. Sem isso o token antigo seguiria valendo mais que o cookie novo.
 6. A sessão criada guarda a sessão e a empresa do Flow. A cada 15 minutos de uso o servidor reconsulta o Flow:
    - confirmada: continua;
    - negada (saiu do Flow, perdeu a concessão, foi inativada): a sessão é apagada;
    - Flow fora do ar: o pedido é recusado e a sessão fica para a tentativa seguinte.
+
+   A mesma reconsulta acontece antes de cada notificação push de uma sessão aberta pelo Flow, para quem perdeu a concessão e não voltou a usar o Mail não seguir recebendo assunto e remetente.
 
 Toda recusa leva à tela de login com um aviso genérico.
 

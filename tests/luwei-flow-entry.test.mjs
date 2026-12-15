@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createECDH, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test, { after, beforeEach } from "node:test";
 import { installSqlite, loadFixture } from "./helpers/fixtures.mjs";
@@ -24,8 +25,9 @@ const fixtures = await Promise.all([
 		},
 	}),
 	loadFixture({ name: "luwei-flow-pending", entryPoint: "src/lib/auth/luwei-flow-pending.ts", mocks: {} }),
+	loadFixture({ name: "luwei-flow-push", entryPoint: "src/lib/push/server.ts", mocks }),
 ]);
-const [utils, flow, session, client, pending] = await Promise.all(fixtures.map((fixture) => fixture.import()));
+const [utils, flow, session, client, pending, push] = await Promise.all(fixtures.map((fixture) => fixture.import()));
 
 const FLOW_USER = "a1000000-0000-4000-8000-000000000001";
 const OTHER_FLOW_USER = "a2000000-0000-4000-8000-000000000002";
@@ -220,12 +222,14 @@ test("a confirmação guarda no navegador o token da sessão aberta pelo Flow", 
 		requests.push({ url, init });
 		return new Response(JSON.stringify({ ok: true, token: "token-novo" }), { status: 200 });
 	};
-	assert.equal(await client.confirmLuweiFlowEntry(), true);
+	assert.equal(await client.confirmLuweiFlowEntry("u1"), true);
 	assert.deepEqual(globalThis.luweiFlowClient, [["set", "token-novo"]]);
 	assert.equal(requests[0].url, "/api/auth/luwei-flow/confirmar");
 	assert.equal(requests[0].init.method, "POST");
 	// Sem Authorization: quem identifica a entrada é o cookie da entrada pendente, não o token antigo.
-	assert.equal(requests[0].init.headers, undefined);
+	assert.deepEqual(Object.keys(requests[0].init.headers), ["Content-Type"]);
+	// A conta mostrada na tela vai junto, para o servidor recusar se a entrada pendente for de outra.
+	assert.deepEqual(JSON.parse(requests[0].init.body), { userId: "u1" });
 });
 
 test("confirmação recusada não mexe no token que o navegador já tinha", async () => {
@@ -237,7 +241,7 @@ test("confirmação recusada não mexe no token que o navegador já tinha", asyn
 	]) {
 		globalThis.luweiFlowClient = [];
 		globalThis.fetch = async () => answer();
-		assert.equal(await client.confirmLuweiFlowEntry(), false);
+		assert.equal(await client.confirmLuweiFlowEntry("u1"), false);
 		assert.deepEqual(globalThis.luweiFlowClient, []);
 	}
 });
@@ -271,4 +275,65 @@ test("a conta à espera do aceite é relida: desativada, apagada ou sem vínculo
 	assert.equal(await flow.getLuweiFlowPendingUser(dbEnv, "u2"), null);
 	assert.equal(await flow.getLuweiFlowPendingUser(dbEnv, "u3"), null);
 	assert.equal(await flow.getLuweiFlowPendingUser(dbEnv, "nao-existe"), null);
+});
+
+test("notificação push de sessão aberta pelo Flow só sai com a reverificação em dia", async () => {
+	const vapid = createECDH("prime256v1");
+	vapid.generateKeys();
+	const pushEnv = {
+		...env,
+		VAPID_PUBLIC_KEY: vapid.getPublicKey().toString("base64url"),
+		VAPID_PRIVATE_KEY: Buffer.concat([Buffer.alloc(32), vapid.getPrivateKey()]).subarray(-32).toString("base64url"),
+		VAPID_SUBJECT: "mailto:ti@exemplo.test",
+	};
+	addUser("u1", "pessoa@exemplo.test", { flowUserId: FLOW_USER });
+	const senha = await session.createSession(pushEnv, "u1");
+	await session.createSession(pushEnv, "u1", { flowSessionId: FLOW_SESSION, flowEmpresaId: EMPRESA });
+	const rows = sqlite.prepare("SELECT id, flow_session_id FROM sessions").all();
+	const subscribe = (id, sessionId, endpoint) => {
+		const device = createECDH("prime256v1");
+		device.generateKeys();
+		sqlite.prepare("INSERT INTO push_subscriptions (id, user_id, session_id, endpoint, p256dh, auth, created_at, updated_at) VALUES (?, 'u1', ?, ?, ?, ?, 1, 1)")
+			.run(id, sessionId, endpoint, device.getPublicKey().toString("base64url"), randomBytes(16).toString("base64url"));
+	};
+	subscribe("p-senha", rows.find((row) => !row.flow_session_id).id, "https://fcm.googleapis.com/fcm/send/senha");
+	subscribe("p-flow", rows.find((row) => row.flow_session_id).id, "https://fcm.googleapis.com/fcm/send/flow");
+
+	let delivered;
+	const flowSays = (answer) => {
+		delivered = [];
+		calls = [];
+		globalThis.fetch = async (url, init) => {
+			if (String(url).startsWith("https://fcm.googleapis.com/")) {
+				delivered.push(String(url).split("/").pop());
+				return new Response(null, { status: 201 });
+			}
+			calls.push(JSON.parse(init.body));
+			return new Response(JSON.stringify(answer.body), { status: answer.status });
+		};
+	};
+	const notify = () => push.sendPushContent(pushEnv, ["u1"], { title: "Assunto", body: "De alguém", tag: "m1", url: "/inbox/m1" });
+
+	flowSays({ status: 200, body: { ativo: true } });
+	await notify();
+	assert.deepEqual(delivered.sort(), ["flow", "senha"]);
+	assert.equal(calls.length, 0, "dentro do intervalo não consulta o Flow");
+
+	sqlite.exec("UPDATE sessions SET flow_checked_at = 1");
+	flowSays({ status: 503, body: null });
+	await notify();
+	assert.deepEqual(delivered, ["senha"], "com o Flow fora do ar o aviso da sessão do Flow não sai");
+	assert.equal(sessionCount(), 2);
+
+	flowSays({ status: 200, body: { ativo: true } });
+	await notify();
+	assert.deepEqual(delivered.sort(), ["flow", "senha"]);
+	assert.equal(calls.length, 1);
+
+	sqlite.exec("UPDATE sessions SET flow_checked_at = 1");
+	flowSays({ status: 200, body: { ativo: false } });
+	await notify();
+	assert.deepEqual(delivered, ["senha"], "quem perdeu a concessão não recebe mais assunto e remetente");
+	assert.equal(sessionCount(), 1);
+	assert.ok(await session.getSessionFromToken(pushEnv, senha));
 });

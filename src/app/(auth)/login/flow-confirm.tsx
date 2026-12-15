@@ -11,13 +11,13 @@ import { cancelLuweiFlowEntry, confirmLuweiFlowEntry } from "@/lib/auth/luwei-fl
  * Último passo da entrada pelo Luwei Flow: mostra a conta e só abre a sessão no clique.
  * `currentEmail` é a conta que este navegador já tem aberta, quando é outra.
  */
-export function FlowConfirm({ name, email, currentEmail }: { name: string; email: string; currentEmail: string | null }) {
+export function FlowConfirm({ userId, name, email, currentEmail }: { userId: string; name: string; email: string; currentEmail: string | null }) {
 	const { t } = useLanguage();
 	const [busy, setBusy] = useState(false);
 
 	async function onConfirm() {
 		setBusy(true);
-		window.location.replace((await confirmLuweiFlowEntry()) ? "/inbox" : "/login?flow=negado");
+		window.location.replace((await confirmLuweiFlowEntry(userId)) ? "/inbox" : "/login?flow=negado");
 	}
 
 	async function onCancel() {

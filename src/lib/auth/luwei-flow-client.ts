@@ -8,9 +8,16 @@ import { setClientSessionToken } from "@/lib/auth/client";
  * é o cookie httpOnly da entrada pendente, não a sessão antiga. Se a confirmação for
  * recusada, nada muda: a sessão anterior e o token dela seguem como estavam.
  */
-export async function confirmLuweiFlowEntry(): Promise<boolean> {
+export async function confirmLuweiFlowEntry(userId: string): Promise<boolean> {
 	try {
-		const res = await fetch("/api/auth/luwei-flow/confirmar", { method: "POST", credentials: "same-origin", cache: "no-store" });
+		const res = await fetch("/api/auth/luwei-flow/confirmar", {
+			method: "POST",
+			credentials: "same-origin",
+			cache: "no-store",
+			headers: { "Content-Type": "application/json" },
+			// A conta que a tela mostrou: o servidor recusa se a entrada pendente já for de outra.
+			body: JSON.stringify({ userId }),
+		});
 		const data = (await res.json().catch(() => ({}))) as { token?: unknown };
 		if (!res.ok || typeof data.token !== "string" || !data.token) return false;
 		setClientSessionToken(data.token);
