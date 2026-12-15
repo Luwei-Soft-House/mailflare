@@ -1,6 +1,7 @@
 import { and, eq, gt, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { pushSubscriptions, sessions } from "@/db/schema";
+import { isFlowSessionStillAllowed } from "@/lib/auth/session";
 import type { NewMessageNotification } from "@/lib/realtime/types";
 import { formatSenderLabel } from "@/lib/email/sender-label";
 
@@ -284,6 +285,13 @@ export async function sendPushContent(
 			endpoint: pushSubscriptions.endpoint,
 			p256dh: pushSubscriptions.p256dh,
 			auth: pushSubscriptions.auth,
+			session: {
+				id: sessions.id,
+				userId: sessions.userId,
+				flowSessionId: sessions.flowSessionId,
+				flowEmpresaId: sessions.flowEmpresaId,
+				flowCheckedAt: sessions.flowCheckedAt,
+			},
 		})
 		.from(pushSubscriptions)
 		.innerJoin(sessions, eq(pushSubscriptions.sessionId, sessions.id))
@@ -300,9 +308,23 @@ export async function sendPushContent(
 		badge: "/icon-96.png",
 	});
 
+	// Sessão aberta pelo Luwei Flow: o aviso leva assunto e remetente, então só sai com a
+	// reverificação em dia. Uma consulta por sessão, mesmo com vários aparelhos inscritos.
+	const flowChecks = new Map<string, Promise<boolean>>();
+	const sessionStillAllowed = (session: (typeof subscriptions)[number]["session"]): Promise<boolean> => {
+		if (!session.flowSessionId) return Promise.resolve(true);
+		let check = flowChecks.get(session.id);
+		if (!check) {
+			check = isFlowSessionStillAllowed(env, session).catch(() => false);
+			flowChecks.set(session.id, check);
+		}
+		return check;
+	};
+
 	await Promise.allSettled(
 		subscriptions.map(async (subscription) => {
 			if (!isSupportedPushEndpoint(subscription.endpoint)) return;
+			if (!(await sessionStillAllowed(subscription.session))) return;
 			try {
 				const response = await sendSubscriptionPush(config, subscription, notificationPayload);
 				if (response.status === 404 || response.status === 410) {

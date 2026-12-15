@@ -71,6 +71,10 @@ interface CloudflareEnv {
 	CF_API_KEY?: string;
 	CF_EMAIL?: string;
 	TURNSTILE_SECRET_KEY?: string;
+	/** Função `produto-acesso` do Luwei Flow (https) que troca o bilhete de entrada; ver docs/luwei-flow-entrada.md. */
+	LUWEI_FLOW_ACCESS_URL?: string;
+	/** Chave deste produto no Luwei Flow (segredo do Worker, 32+ caracteres). Sem ela a entrada fica desligada. */
+	LUWEI_FLOW_ACCESS_KEY?: string;
 	GITHUB_UPDATE_TOKEN?: string;
 	GITHUB_UPDATE_REF?: string;
 	GITHUB_UPDATE_REPO?: string;

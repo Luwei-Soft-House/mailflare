@@ -383,6 +383,16 @@
       "statements": [
         "ALTER TABLE `users` ADD `test_mailbox_expires_at` bigint;"
       ]
+    },
+    {
+      "name": "0017_luwei_flow_entry.sql",
+      "statements": [
+        "ALTER TABLE `sessions` ADD `flow_session_id` longtext;",
+        "ALTER TABLE `sessions` ADD `flow_empresa_id` longtext;",
+        "ALTER TABLE `sessions` ADD `flow_checked_at` bigint;",
+        "ALTER TABLE `users` ADD `flow_user_id` varchar(191);",
+        "ALTER TABLE `users` ADD CONSTRAINT `users_flow_user_idx` UNIQUE(`flow_user_id`);"
+      ]
     }
   ]
 }

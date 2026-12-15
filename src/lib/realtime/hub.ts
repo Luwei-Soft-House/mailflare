@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { getUserMailRevision } from "./revision";
+import { isRealtimeAccessOverdue, REALTIME_RECHECK_CLOSE_CODE } from "./access";
 import type { NewMessageNotification, AgentDraftNotification, RevisionPing, RevisionNotification } from "./types";
 
 export class RealtimeHub extends DurableObject<CloudflareEnv> {
@@ -16,8 +17,10 @@ export class RealtimeHub extends DurableObject<CloudflareEnv> {
 			const server = pair[1];
 			const userId = request.headers.get("X-Mailflare-Realtime-User");
 			if (!userId) return new Response("Unauthorized", { status: 401 });
+			// Sessão aberta pelo Luwei Flow: a conexão vale até a próxima reverificação.
+			const until = Number(request.headers.get("X-Mailflare-Realtime-Until"));
 			this.ctx.acceptWebSocket(server);
-			server.serializeAttachment({ userId });
+			server.serializeAttachment(Number.isFinite(until) && until > 0 ? { userId, until } : { userId });
 
 			return new Response(null, { status: 101, webSocket: client });
 		}
@@ -27,6 +30,7 @@ export class RealtimeHub extends DurableObject<CloudflareEnv> {
 			const message = JSON.stringify(payload);
 
 			for (const socket of this.ctx.getWebSockets()) {
+				if (this.closeIfOverdue(socket)) continue;
 				try {
 					socket.send(message);
 				} catch {
@@ -40,7 +44,16 @@ export class RealtimeHub extends DurableObject<CloudflareEnv> {
 		return new Response("Not found", { status: 404 });
 	}
 
+	/** Conexão com prazo vencido é fechada em vez de receber o aviso; o cliente reconecta e é reverificado. */
+	private closeIfOverdue(socket: WebSocket): boolean {
+		const attachment = socket.deserializeAttachment() as { until?: number } | null;
+		if (!isRealtimeAccessOverdue(attachment?.until)) return false;
+		socket.close(REALTIME_RECHECK_CLOSE_CODE, "Session check due");
+		return true;
+	}
+
 	async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+		if (this.closeIfOverdue(socket)) return;
 		if (message === "ping") {
 			socket.send("pong");
 			return;

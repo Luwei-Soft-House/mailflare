@@ -1,5 +1,6 @@
 import type { WebSocket } from "ws";
 import { getUserMailRevision } from "@/lib/realtime/revision";
+import { isRealtimeAccessOverdue, REALTIME_RECHECK_CLOSE_CODE } from "@/lib/realtime/access";
 import type { RevisionPing, RevisionNotification } from "@/lib/realtime/types";
 
 /**
@@ -16,11 +17,22 @@ export class RealtimeHubRegistry {
 		this.env = env;
 	}
 
-	attach(userId: string, socket: WebSocket) {
+	/** Prazo das conexões de sessão aberta pelo Luwei Flow; as demais não têm prazo. */
+	private readonly deadlines = new WeakMap<WebSocket, number>();
+
+	private closeIfOverdue(socket: WebSocket): boolean {
+		if (!isRealtimeAccessOverdue(this.deadlines.get(socket))) return false;
+		socket.close(REALTIME_RECHECK_CLOSE_CODE, "Session check due");
+		return true;
+	}
+
+	attach(userId: string, socket: WebSocket, until: number | null = null) {
 		const set = this.sockets.get(userId) ?? new Set();
 		set.add(socket);
 		this.sockets.set(userId, set);
+		if (until !== null) this.deadlines.set(socket, until);
 		socket.on("message", (data) => {
+			if (this.closeIfOverdue(socket)) return;
 			const message = data.toString();
 			if (message === "ping") {
 				socket.send("pong");
@@ -44,6 +56,7 @@ export class RealtimeHubRegistry {
 	notify(userId: string, payload: unknown) {
 		const message = JSON.stringify(payload);
 		for (const socket of this.sockets.get(userId) ?? []) {
+			if (this.closeIfOverdue(socket)) continue;
 			try {
 				socket.send(message);
 			} catch {

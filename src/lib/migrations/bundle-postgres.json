@@ -412,6 +412,16 @@
       "statements": [
         "ALTER TABLE \"users\" ADD COLUMN \"test_mailbox_expires_at\" bigint;"
       ]
+    },
+    {
+      "name": "0017_luwei_flow_entry.sql",
+      "statements": [
+        "ALTER TABLE \"sessions\" ADD COLUMN \"flow_session_id\" text;",
+        "ALTER TABLE \"sessions\" ADD COLUMN \"flow_empresa_id\" text;",
+        "ALTER TABLE \"sessions\" ADD COLUMN \"flow_checked_at\" bigint;",
+        "ALTER TABLE \"users\" ADD COLUMN \"flow_user_id\" text;",
+        "CREATE UNIQUE INDEX \"users_flow_user_idx\" ON \"users\" USING btree (\"flow_user_id\");"
+      ]
     }
   ]
 }

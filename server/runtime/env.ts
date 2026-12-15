@@ -73,6 +73,8 @@ export function createNodeRuntime(): NodeRuntime {
 		CF_API_KEY: optional("CF_API_KEY"),
 		CF_EMAIL: optional("CF_EMAIL"),
 		TURNSTILE_SECRET_KEY: optional("TURNSTILE_SECRET_KEY"),
+		LUWEI_FLOW_ACCESS_URL: optional("LUWEI_FLOW_ACCESS_URL"),
+		LUWEI_FLOW_ACCESS_KEY: optional("LUWEI_FLOW_ACCESS_KEY"),
 		GITHUB_UPDATE_TOKEN: optional("GITHUB_UPDATE_TOKEN"),
 		GITHUB_UPDATE_REF: optional("GITHUB_UPDATE_REF"),
 		GITHUB_UPDATE_REPO: optional("GITHUB_UPDATE_REPO"),
