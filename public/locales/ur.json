@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "تصدیق ناکام رہی۔ دوبارہ کوشش کریں۔",
 	"authError.lastMethod": "اسے ہٹانے سے پہلے سائن ان کا کوئی اور طریقہ رکھیں۔",
 	"authError.accountDisabled": "یہ اکاؤنٹ غیر فعال ہے۔",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "پاس کی کے لیے درخواست منسوخ ہو گئی یا اس کا وقت ختم ہو گیا۔",
 	"authError.codeMismatch": "وہ کوڈ مماثل نہیں ہوا۔",
 	"authError.invalidCredentials": "غلط ای میل یا پاس ورڈ۔",

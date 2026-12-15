@@ -13,6 +13,8 @@
 		"APP_URL": "https://mail.luwei.com.br",
 		// Instalação interna: libera o plano Team (contas e caixas compartilhadas), ver src/lib/installation.ts.
 		"INTERNAL_TEAM_LICENSE": "true",
+		// Entrada pelo Luwei Flow (docs/luwei-flow-entrada.md). A chave é o segredo LUWEI_FLOW_ACCESS_KEY.
+		"LUWEI_FLOW_ACCESS_URL": "https://fsbbxasjpncrygxealmg.supabase.co/functions/v1/produto-acesso",
 	},
 	"keep_vars": true,
 	"compatibility_flags": [

@@ -2423,6 +2423,7 @@
 	"authError.verificationFailed": "Не удалось проверить. Повторите попытку.",
 	"authError.lastMethod": "Оставьте другой способ входа, прежде чем удалять этот.",
 	"authError.accountDisabled": "Этот аккаунт отключён.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "Запрос ключа доступа отменён или истёк по времени.",
 	"authError.codeMismatch": "Этот код не подошёл.",
 	"authError.invalidCredentials": "Неверная электронная почта или пароль.",

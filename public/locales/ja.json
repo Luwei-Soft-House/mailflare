@@ -2377,6 +2377,7 @@
 	"authError.verificationFailed": "確認に失敗しました。もう一度お試しください。",
 	"authError.lastMethod": "この方法を削除する前に、別のサインイン方法を残してください。",
 	"authError.accountDisabled": "このアカウントは無効になっています。",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "パスキーのプロンプトがキャンセルされたか、タイムアウトしました。",
 	"authError.codeMismatch": "コードが一致しませんでした。",
 	"authError.invalidCredentials": "メールアドレスまたはパスワードが正しくありません。",

@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "Doğrulama başarısız oldu. Lütfen tekrar deneyin.",
 	"authError.lastMethod": "Bu yöntemi kaldırmadan önce başka bir oturum açma yolu bırakın.",
 	"authError.accountDisabled": "Bu hesap devre dışı.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "Geçiş anahtarı istemi iptal edildi veya zaman aşımına uğradı.",
 	"authError.codeMismatch": "Bu kod eşleşmedi.",
 	"authError.invalidCredentials": "Geçersiz e-posta veya parola.",

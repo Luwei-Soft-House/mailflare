@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "যাচাই ব্যর্থ হয়েছে। আবার চেষ্টা করুন।",
 	"authError.lastMethod": "এটি সরানোর আগে সাইন ইনের আরেকটি উপায় রাখুন।",
 	"authError.accountDisabled": "এই অ্যাকাউন্ট নিষ্ক্রিয়।",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "পাসকির অনুরোধ বাতিল হয়েছে বা সময় শেষ হয়েছে।",
 	"authError.codeMismatch": "সেই কোডটি মেলেনি।",
 	"authError.invalidCredentials": "অবৈধ ইমেইল বা পাসওয়ার্ড।",

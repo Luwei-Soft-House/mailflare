@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "تأیید ناموفق بود. دوباره تلاش کنید.",
 	"authError.lastMethod": "پیش از حذف این روش، روش دیگری برای ورود نگه دارید.",
 	"authError.accountDisabled": "این حساب غیرفعال است.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "درخواست کلید عبور لغو شد یا زمان آن به پایان رسید.",
 	"authError.codeMismatch": "آن کد مطابقت نداشت.",
 	"authError.invalidCredentials": "ایمیل یا گذرواژه نامعتبر است.",

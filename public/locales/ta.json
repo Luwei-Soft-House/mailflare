@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "சரிபார்ப்பு தோல்வியடைந்தது. மீண்டும் முயற்சிக்கவும்.",
 	"authError.lastMethod": "இதை அகற்றும் முன் உள்நுழைய வேறு வழியை வைத்திருக்கவும்.",
 	"authError.accountDisabled": "இந்தக் கணக்கு முடக்கப்பட்டுள்ளது.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "பாஸ்கீ கேட்பு ரத்து செய்யப்பட்டது அல்லது நேரம் முடிந்தது.",
 	"authError.codeMismatch": "அந்தக் குறியீடு பொருந்தவில்லை.",
 	"authError.invalidCredentials": "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறானது.",

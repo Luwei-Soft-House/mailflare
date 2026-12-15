@@ -2423,6 +2423,7 @@
 	"authError.verificationFailed": "Weryfikacja nie powiodła się. Spróbuj ponownie.",
 	"authError.lastMethod": "Zostaw inną metodę logowania, zanim usuniesz tę.",
 	"authError.accountDisabled": "To konto jest wyłączone.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "Prośba o klucz dostępu została anulowana lub upłynął jej czas.",
 	"authError.codeMismatch": "Ten kod nie pasuje.",
 	"authError.invalidCredentials": "Nieprawidłowy e-mail lub hasło.",

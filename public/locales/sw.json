@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "Uthibitishaji umeshindwa. Jaribu tena.",
 	"authError.lastMethod": "Weka njia nyingine ya kuingia kabla ya kuondoa hii.",
 	"authError.accountDisabled": "Akaunti hii imezimwa.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "Ombi la ufunguo wa kuingia limeghairiwa au muda wake umeisha.",
 	"authError.codeMismatch": "Msimbo huo haukulingana.",
 	"authError.invalidCredentials": "Barua pepe au nenosiri si sahihi.",

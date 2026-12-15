@@ -2391,6 +2391,7 @@
 	"authError.verificationFailed": "การยืนยันไม่สำเร็จ โปรดลองอีกครั้ง",
 	"authError.lastMethod": "เก็บวิธีลงชื่อเข้าใช้อื่นไว้ก่อนลบวิธีนี้",
 	"authError.accountDisabled": "บัญชีนี้ถูกปิดใช้งาน",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "คำขอใช้พาสคีย์ถูกยกเลิกหรือหมดเวลา",
 	"authError.codeMismatch": "รหัสนั้นไม่ตรงกัน",
 	"authError.invalidCredentials": "อีเมลหรือรหัสผ่านไม่ถูกต้อง",

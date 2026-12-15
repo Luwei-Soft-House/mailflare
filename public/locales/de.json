@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "Bestätigung fehlgeschlagen. Versuchen Sie es erneut.",
 	"authError.lastMethod": "Behalten Sie mindestens eine andere Anmeldemethode, bevor Sie diese entfernen.",
 	"authError.accountDisabled": "Dieses Konto ist deaktiviert.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "Die Passkey-Abfrage wurde abgebrochen oder ist abgelaufen.",
 	"authError.codeMismatch": "Der Code stimmt nicht überein.",
 	"authError.invalidCredentials": "Ungültige E-Mail-Adresse oder ungültiges Passwort.",

@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "සත්‍යාපනය අසාර්ථකයි. නැවත උත්සාහ කරන්න.",
 	"authError.lastMethod": "මෙය ඉවත් කිරීමට පෙර පුරනය වීමට තවත් ක්‍රමයක් තබා ගන්න.",
 	"authError.accountDisabled": "මෙම ගිණුම අක්‍රීය කර ඇත.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "පාස්කී ඉල්ලීම අවලංගු කර ඇත හෝ කාලය ඉකුත් වී ඇත.",
 	"authError.codeMismatch": "එම කේතය නොගැලපුණි.",
 	"authError.invalidCredentials": "ඊමේල් හෝ මුරපදය වලංගු නොවේ.",

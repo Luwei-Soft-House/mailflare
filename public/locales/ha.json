@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "Tabbatarwa ta gaza. Sake gwadawa.",
 	"authError.lastMethod": "Ka ajiye wata hanyar shiga kafin ka cire wannan.",
 	"authError.accountDisabled": "An kashe wannan asusun.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "An soke buƙatar maɓallin shiga ko lokacinta ya ƙare.",
 	"authError.codeMismatch": "Wannan lambar ba ta daidaita ba.",
 	"authError.invalidCredentials": "Imel ko kalmar sirri ba daidai ba.",

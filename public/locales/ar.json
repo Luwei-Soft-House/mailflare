@@ -2453,6 +2453,7 @@
 	"authError.verificationFailed": "فشل التحقق. حاول مرة أخرى.",
 	"authError.lastMethod": "احتفظ بطريقة أخرى لتسجيل الدخول قبل إزالة هذه.",
 	"authError.accountDisabled": "هذا الحساب معطّل.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "تم إلغاء مطالبة مفتاح المرور أو انتهت مهلتها.",
 	"authError.codeMismatch": "هذا الرمز غير مطابق.",
 	"authError.invalidCredentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",

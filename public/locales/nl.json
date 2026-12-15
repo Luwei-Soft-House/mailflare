@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "Verificatie mislukt. Probeer het opnieuw.",
 	"authError.lastMethod": "Houd een andere manier om in te loggen voordat je deze verwijdert.",
 	"authError.accountDisabled": "Dit account is uitgeschakeld.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "De passkey-aanvraag is geannuleerd of verlopen.",
 	"authError.codeMismatch": "Die code kwam niet overeen.",
 	"authError.invalidCredentials": "Ongeldig e-mailadres of wachtwoord.",

@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "सत्यापन विफल रहा। फिर से प्रयास करें।",
 	"authError.lastMethod": "इसे हटाने से पहले साइन इन का कोई दूसरा तरीका रखें।",
 	"authError.accountDisabled": "यह खाता अक्षम है।",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "पासकी के लिए आया प्रॉम्प्ट रद्द हुआ या उसका समय समाप्त हो गया।",
 	"authError.codeMismatch": "वह कोड मेल नहीं खाया।",
 	"authError.invalidCredentials": "अमान्य ईमेल या पासवर्ड।",

@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "ధృవీకరణ విఫలమైంది. మళ్లీ ప్రయత్నించండి.",
 	"authError.lastMethod": "దీన్ని తీసివేసే ముందు సైన్ ఇన్ చేయడానికి మరో మార్గాన్ని ఉంచుకోండి.",
 	"authError.accountDisabled": "ఈ ఖాతా నిష్క్రియం చేయబడింది.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "పాస్‌కీ ప్రాంప్ట్ రద్దు చేయబడింది లేదా సమయం ముగిసింది.",
 	"authError.codeMismatch": "ఆ కోడ్ సరిపోలలేదు.",
 	"authError.invalidCredentials": "ఇమెయిల్ లేదా పాస్‌వర్డ్ చెల్లదు.",

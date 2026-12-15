@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "ಪರಿಶೀಲನೆ ವಿಫಲವಾಗಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
 	"authError.lastMethod": "ಇದನ್ನು ತೆಗೆದುಹಾಕುವ ಮೊದಲು ಸೈನ್ ಇನ್‌ಗೆ ಇನ್ನೊಂದು ಮಾರ್ಗವನ್ನು ಇಟ್ಟುಕೊಳ್ಳಿ.",
 	"authError.accountDisabled": "ಈ ಖಾತೆ ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "ಪಾಸ್‌ಕಿ ಪ್ರಾಂಪ್ಟ್ ರದ್ದಾಗಿದೆ ಅಥವಾ ಸಮಯ ಮುಗಿದಿದೆ.",
 	"authError.codeMismatch": "ಆ ಕೋಡ್ ಹೊಂದಿಕೆಯಾಗಲಿಲ್ಲ.",
 	"authError.invalidCredentials": "ಇಮೇಲ್ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ಅಮಾನ್ಯವಾಗಿದೆ.",

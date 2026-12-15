@@ -67,12 +67,15 @@ export const users = sqliteTable("users", {
 	// retention window ends, after which the scheduled purge removes it and its data.
 	deletedAt: timestamp("deleted_at"),
 	testMailboxExpiresAt: timestamp("test_mailbox_expires_at"),
+	/** Identificador da pessoa no Luwei Flow; gravado no primeiro acesso pelo Flow (src/lib/auth/luwei-flow.ts). */
+	flowUserId: text("flow_user_id"),
 	createdByUserId: text("created_by_user_id").references((): AnySQLiteColumn => users.id, { onDelete: "set null" }),
 	createdAt: timestamp("created_at")
 		.notNull()
 		.$defaultFn(() => new Date()),
 }, (t) => [
 	uniqueIndex("users_booking_username_idx").on(t.bookingUsername),
+	uniqueIndex("users_flow_user_idx").on(t.flowUserId),
 	index("users_created_by_idx").on(t.createdByUserId),
 ]);
 
@@ -895,6 +898,11 @@ export const sessions = sqliteTable("sessions", {
 		.references(() => users.id, { onDelete: "cascade" }),
 	tokenHash: text("token_hash").notNull().unique(),
 	expiresAt: timestamp("expires_at").notNull(),
+	// Preenchidos só na sessão aberta pelo Luwei Flow: ela vale enquanto o Flow confirmar a
+	// sessão e a concessão de lá, reconsultados a cada `flowCheckedAt` vencido.
+	flowSessionId: text("flow_session_id"),
+	flowEmpresaId: text("flow_empresa_id"),
+	flowCheckedAt: timestamp("flow_checked_at"),
 	createdAt: timestamp("created_at")
 		.notNull()
 		.$defaultFn(() => new Date()),

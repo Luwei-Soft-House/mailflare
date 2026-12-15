@@ -1,0 +1,205 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test, { after, beforeEach } from "node:test";
+import { installSqlite, loadFixture } from "./helpers/fixtures.mjs";
+
+// Entrada pelo Luwei Flow: leitura das respostas, vínculo da conta e reverificação da sessão,
+// sobre o SQLite real com todas as migrations. O Flow é um `fetch` de mentira.
+
+const { migrations } = JSON.parse(readFileSync(new URL("../src/lib/migrations/bundle.json", import.meta.url), "utf8"));
+const schema = migrations.flatMap((migration) => migration.statements).join("\n");
+const mocks = {
+	"@/db": "export function getDb(){return globalThis.luweiFlowEntry.db}",
+	"@/lib/auth/device-keys": "export async function revokeAllDeviceKeys(){}",
+};
+const fixtures = await Promise.all([
+	loadFixture({ name: "luwei-flow-utils", entryPoint: "src/lib/auth/luwei-flow-utils.ts", mocks: {} }),
+	loadFixture({ name: "luwei-flow", entryPoint: "src/lib/auth/luwei-flow.ts", mocks }),
+	loadFixture({ name: "luwei-flow-session", entryPoint: "src/lib/auth/session.ts", mocks }),
+]);
+const [utils, flow, session] = await Promise.all(fixtures.map((fixture) => fixture.import()));
+
+const FLOW_USER = "a1000000-0000-4000-8000-000000000001";
+const OTHER_FLOW_USER = "a2000000-0000-4000-8000-000000000002";
+const EMPRESA = "e1000000-0000-4000-8000-000000000001";
+const FLOW_SESSION = "51000000-0000-4000-8000-000000000001";
+const env = { LUWEI_FLOW_ACCESS_URL: "https://flow.exemplo.test/functions/v1/produto-acesso", LUWEI_FLOW_ACCESS_KEY: "k".repeat(40) };
+const realFetch = globalThis.fetch;
+let sqlite;
+let calls;
+
+function flowAnswers(answer) {
+	globalThis.fetch = async (url, init) => {
+		calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+		if (answer instanceof Error) throw answer;
+		return new Response(JSON.stringify(answer.body), { status: answer.status });
+	};
+}
+
+function addUser(id, email, { disabled = 0, deletedAt = null, flowUserId = null } = {}) {
+	sqlite.prepare(
+		`INSERT INTO users (id, email, password_hash, name, disabled, deleted_at, flow_user_id, created_at)
+		 VALUES (?, ?, '$2b$12$hash', 'Pessoa', ?, ?, ?, 1)`,
+	).run(id, email, disabled, deletedAt, flowUserId);
+}
+const linkOf = (id) => sqlite.prepare("SELECT flow_user_id FROM users WHERE id = ?").get(id).flow_user_id;
+const sessionCount = () => sqlite.prepare("SELECT count(*) AS n FROM sessions").get().n;
+
+beforeEach(() => {
+	sqlite?.close();
+	sqlite = installSqlite("luweiFlowEntry", { schema });
+	calls = [];
+});
+after(() => {
+	sqlite?.close();
+	delete globalThis.luweiFlowEntry;
+	globalThis.fetch = realFetch;
+	for (const fixture of fixtures) fixture.dispose();
+});
+
+test("a identidade só é aceita completa e bem formada", () => {
+	const body = { flow_user_id: FLOW_USER, email_verificado: "Pessoa@Exemplo.Test", empresa_id: EMPRESA, flow_session_id: FLOW_SESSION, reverificar_em_segundos: 900 };
+	assert.deepEqual(utils.parseLuweiFlowIdentity({ status: 200, body }), {
+		flowUserId: FLOW_USER, verifiedEmail: "pessoa@exemplo.test", empresaId: EMPRESA, flowSessionId: FLOW_SESSION,
+	});
+	assert.equal(utils.parseLuweiFlowIdentity({ status: 200, body: { ...body, email_verificado: null } }).verifiedEmail, null);
+	assert.equal(utils.parseLuweiFlowIdentity({ status: 403, body }), null);
+	assert.equal(utils.parseLuweiFlowIdentity({ status: 200, body: { ...body, flow_user_id: "x" } }), null);
+	assert.equal(utils.parseLuweiFlowIdentity({ status: 200, body: { ...body, email_verificado: 7 } }), null);
+	assert.equal(utils.parseLuweiFlowIdentity(null), null);
+});
+
+test("a verificação só libera com ativo verdadeiro", () => {
+	assert.equal(utils.parseLuweiFlowVerification({ status: 200, body: { ativo: true } }), "active");
+	assert.equal(utils.parseLuweiFlowVerification({ status: 200, body: { ativo: false } }), "inactive");
+	assert.equal(utils.parseLuweiFlowVerification({ status: 401, body: null }), "inactive");
+	assert.equal(utils.parseLuweiFlowVerification({ status: 403, body: null }), "inactive");
+	assert.equal(utils.parseLuweiFlowVerification({ status: 503, body: null }), "unavailable");
+	assert.equal(utils.parseLuweiFlowVerification({ status: 200, body: { ativo: "true" } }), "unavailable");
+	assert.equal(utils.parseLuweiFlowVerification(null), "unavailable");
+});
+
+test("o código e o endereço da função têm formato fixo", () => {
+	assert.ok(utils.LUWEI_FLOW_CODE_PATTERN.test("A".repeat(43)));
+	assert.ok(!utils.LUWEI_FLOW_CODE_PATTERN.test("A".repeat(42)));
+	assert.ok(!utils.LUWEI_FLOW_CODE_PATTERN.test(`${"A".repeat(42)}/`));
+	assert.ok(utils.isLuweiFlowAccessUrlAllowed("https://flow.exemplo.test/x"));
+	assert.ok(utils.isLuweiFlowAccessUrlAllowed("http://127.0.0.1:9999/x"));
+	assert.ok(!utils.isLuweiFlowAccessUrlAllowed("http://flow.exemplo.test/x"));
+	assert.ok(!utils.isLuweiFlowAccessUrlAllowed(undefined));
+});
+
+test("sem chave configurada a entrada fica desligada e o Flow não é chamado", async () => {
+	flowAnswers({ status: 200, body: {} });
+	assert.equal(flow.isLuweiFlowEntryConfigured({ LUWEI_FLOW_ACCESS_URL: env.LUWEI_FLOW_ACCESS_URL }), false);
+	assert.equal(flow.isLuweiFlowEntryConfigured({ ...env, LUWEI_FLOW_ACCESS_KEY: "curta" }), false);
+	assert.equal(await flow.redeemLuweiFlowCode({ LUWEI_FLOW_ACCESS_URL: env.LUWEI_FLOW_ACCESS_URL }, "A".repeat(43)), null);
+	assert.equal(calls.length, 0);
+});
+
+test("a troca manda o produto e a chave e lê a identidade", async () => {
+	flowAnswers({ status: 200, body: { flow_user_id: FLOW_USER, email_verificado: "p@exemplo.test", empresa_id: EMPRESA, flow_session_id: FLOW_SESSION, reverificar_em_segundos: 900 } });
+	const identity = await flow.redeemLuweiFlowCode(env, "A".repeat(43));
+	assert.equal(identity.flowUserId, FLOW_USER);
+	assert.equal(calls[0].url, env.LUWEI_FLOW_ACCESS_URL);
+	assert.equal(calls[0].headers["x-luwei-produto-chave"], env.LUWEI_FLOW_ACCESS_KEY);
+	assert.deepEqual(calls[0].body, { acao: "trocar", codigo: "A".repeat(43), produto: "luwei-mail" });
+	flowAnswers({ status: 403, body: { error: "negado" } });
+	assert.equal(await flow.redeemLuweiFlowCode(env, "A".repeat(43)), null);
+	flowAnswers(new Error("rede"));
+	assert.equal(await flow.redeemLuweiFlowCode(env, "A".repeat(43)), null);
+});
+
+test("o primeiro vínculo é pelo e-mail confirmado e depois vale o identificador", async () => {
+	addUser("u1", "pessoa@exemplo.test");
+	const first = await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "pessoa@exemplo.test" });
+	assert.equal(first.id, "u1");
+	assert.equal(linkOf("u1"), FLOW_USER);
+	// O endereço de login mudou e o Flow não manda e-mail: o vínculo continua valendo.
+	sqlite.exec("UPDATE users SET email = 'novo@exemplo.test' WHERE id = 'u1'");
+	const again = await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: null });
+	assert.equal(again.id, "u1");
+});
+
+test("sem conta, sem e-mail confirmado ou com conta de outra pessoa não entra", async () => {
+	addUser("u1", "pessoa@exemplo.test", { flowUserId: OTHER_FLOW_USER });
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "pessoa@exemplo.test" }), null);
+	assert.equal(linkOf("u1"), OTHER_FLOW_USER);
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "ninguem@exemplo.test" }), null);
+	addUser("u2", "livre@exemplo.test");
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: null }), null);
+	assert.equal(linkOf("u2"), null);
+	assert.equal(sqlite.prepare("SELECT count(*) AS n FROM users").get().n, 2);
+});
+
+test("conta desativada ou excluída não entra nem é vinculada", async () => {
+	addUser("u1", "desativada@exemplo.test", { disabled: 1 });
+	addUser("u2", "excluida@exemplo.test", { deletedAt: 5 });
+	addUser("u3", "vinculada@exemplo.test", { disabled: 1, flowUserId: OTHER_FLOW_USER });
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "desativada@exemplo.test" }), null);
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "excluida@exemplo.test" }), null);
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: OTHER_FLOW_USER, verifiedEmail: null }), null);
+	assert.equal(linkOf("u1"), null);
+	assert.equal(linkOf("u2"), null);
+});
+
+test("duas pessoas do Flow não ficam com a mesma conta nem uma pessoa com duas contas", async () => {
+	addUser("u1", "pessoa@exemplo.test");
+	addUser("u2", "outra@exemplo.test");
+	assert.equal((await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "pessoa@exemplo.test" })).id, "u1");
+	// A mesma pessoa, agora com outro e-mail confirmado no Flow, continua na conta vinculada.
+	assert.equal((await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "outra@exemplo.test" })).id, "u1");
+	assert.equal(linkOf("u2"), null);
+	assert.throws(() => sqlite.prepare("UPDATE users SET flow_user_id = ? WHERE id = 'u2'").run(FLOW_USER), /UNIQUE/);
+});
+
+test("sessão aberta pelo Flow é reconsultada depois do intervalo e a por senha nunca é", async () => {
+	addUser("u1", "pessoa@exemplo.test", { flowUserId: FLOW_USER });
+	flowAnswers({ status: 200, body: { ativo: true } });
+	const senha = await session.createSession(env, "u1");
+	const flowToken = await session.createSession(env, "u1", { flowSessionId: FLOW_SESSION, flowEmpresaId: EMPRESA });
+	assert.ok(await session.getSessionFromToken(env, senha));
+	assert.ok(await session.getSessionFromToken(env, flowToken));
+	assert.equal(calls.length, 0, "dentro do intervalo não consulta o Flow");
+
+	sqlite.exec("UPDATE sessions SET flow_checked_at = 1, created_at = 1");
+	assert.ok(await session.getSessionFromToken(env, senha));
+	assert.equal(calls.length, 0, "sessão por senha não depende do Flow");
+	assert.ok(await session.getSessionFromToken(env, flowToken));
+	assert.deepEqual(calls[0].body, { acao: "verificar", flow_user_id: FLOW_USER, empresa_id: EMPRESA, flow_session_id: FLOW_SESSION, produto: "luwei-mail" });
+	assert.ok(await session.getSessionFromToken(env, flowToken));
+	assert.equal(calls.length, 1, "a confirmação renova o intervalo");
+});
+
+test("negada, a sessão do Flow é apagada; com o Flow fora do ar, é recusada e mantida", async () => {
+	addUser("u1", "pessoa@exemplo.test", { flowUserId: FLOW_USER });
+	const senha = await session.createSession(env, "u1");
+	const flowToken = await session.createSession(env, "u1", { flowSessionId: FLOW_SESSION, flowEmpresaId: EMPRESA });
+	sqlite.exec("UPDATE sessions SET flow_checked_at = 1");
+
+	flowAnswers({ status: 503, body: null });
+	assert.equal(await session.getSessionFromToken(env, flowToken), null);
+	assert.equal(await session.getUserFromSession(env, flowToken), null);
+	assert.equal(sessionCount(), 2);
+	flowAnswers(new Error("rede"));
+	assert.equal(await session.getSessionFromToken(env, flowToken), null);
+	assert.equal(sessionCount(), 2);
+
+	flowAnswers({ status: 200, body: { ativo: false } });
+	assert.equal(await session.getSessionFromToken(env, flowToken), null);
+	assert.equal(sessionCount(), 1);
+	assert.ok(await session.getSessionFromToken(env, senha), "a sessão por senha continua");
+});
+
+test("sessão do Flow de conta que perdeu o vínculo ou a chave do produto não continua", async () => {
+	addUser("u1", "pessoa@exemplo.test", { flowUserId: FLOW_USER });
+	flowAnswers({ status: 200, body: { ativo: true } });
+	const semChave = await session.createSession(env, "u1", { flowSessionId: FLOW_SESSION, flowEmpresaId: EMPRESA });
+	sqlite.exec("UPDATE sessions SET flow_checked_at = 1");
+	assert.equal(await session.getSessionFromToken({}, semChave), null);
+	assert.equal(sessionCount(), 1, "sem configuração recusa sem apagar");
+	sqlite.exec("UPDATE users SET flow_user_id = NULL");
+	assert.equal(await session.getSessionFromToken(env, semChave), null);
+	assert.equal(sessionCount(), 0);
+	assert.equal(calls.length, 0);
+});

@@ -2408,6 +2408,7 @@
 	"authError.verificationFailed": "Verifica non riuscita. Riprova.",
 	"authError.lastMethod": "Mantieni un altro metodo di accesso prima di rimuovere questo.",
 	"authError.accountDisabled": "Questo account è disattivato.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "La richiesta della chiave di accesso è stata annullata o è scaduta.",
 	"authError.codeMismatch": "Il codice non corrisponde.",
 	"authError.invalidCredentials": "Email o password non validi.",

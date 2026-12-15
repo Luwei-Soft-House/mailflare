@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "സ്ഥിരീകരണം പരാജയപ്പെട്ടു. വീണ്ടും ശ്രമിക്കുക.",
 	"authError.lastMethod": "ഇത് നീക്കം ചെയ്യുന്നതിന് മുമ്പ് സൈൻ ഇൻ ചെയ്യാനുള്ള മറ്റൊരു വഴി സൂക്ഷിക്കുക.",
 	"authError.accountDisabled": "ഈ അക്കൗണ്ട് പ്രവർത്തനരഹിതമാക്കി.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "പാസ്‌കീ പ്രോംപ്റ്റ് റദ്ദാക്കി അല്ലെങ്കിൽ സമയം കഴിഞ്ഞു.",
 	"authError.codeMismatch": "ആ കോഡ് പൊരുത്തപ്പെട്ടില്ല.",
 	"authError.invalidCredentials": "ഇമെയിലോ പാസ്‌വേഡോ അസാധുവാണ്.",

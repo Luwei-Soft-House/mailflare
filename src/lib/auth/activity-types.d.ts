@@ -4,6 +4,7 @@ export type AuthActivityAction =
 	| "auth.mfa_verified"
 	| "auth.password_reset"
 	| "auth.device_login"
+	| "auth.luwei_flow_login"
 	| "auth.passkey_verified"
 	| "auth.passkey_setup"
 	| "auth.passkey_added"

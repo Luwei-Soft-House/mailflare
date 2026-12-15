@@ -2393,6 +2393,7 @@
 	"authError.verificationFailed": "पडताळणी अयशस्वी झाली. पुन्हा प्रयत्न करा.",
 	"authError.lastMethod": "हा मार्ग काढण्यापूर्वी साइन इन करण्याचा दुसरा मार्ग ठेवा.",
 	"authError.accountDisabled": "हे खाते अक्षम केले आहे.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "पासकी विचारणा रद्द झाली किंवा वेळ संपली.",
 	"authError.codeMismatch": "तो कोड जुळला नाही.",
 	"authError.invalidCredentials": "ईमेल किंवा पासवर्ड अवैध आहे.",

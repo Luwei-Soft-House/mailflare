@@ -2377,6 +2377,7 @@
 	"authError.verificationFailed": "Xác minh thất bại. Hãy thử lại.",
 	"authError.lastMethod": "Hãy giữ một cách đăng nhập khác trước khi xóa cách này.",
 	"authError.accountDisabled": "Tài khoản này đã bị vô hiệu hóa.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "Lời nhắc passkey đã bị hủy hoặc hết thời gian.",
 	"authError.codeMismatch": "Mã đó không khớp.",
 	"authError.invalidCredentials": "Email hoặc mật khẩu không hợp lệ.",

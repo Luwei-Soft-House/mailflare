@@ -3,6 +3,8 @@ import { revokeAllDeviceKeys } from "@/lib/auth/device-keys";
 import { newId } from "@/lib/ids";
 import { getDb } from "@/db";
 import { sessions, users } from "@/db/schema";
+import { verifyLuweiFlowSession } from "@/lib/auth/luwei-flow";
+import { LUWEI_FLOW_REVERIFY_MS } from "@/lib/auth/luwei-flow-utils";
 
 export const SESSION_COOKIE = "ep_session";
 const SESSION_DAYS = 30;
@@ -18,7 +20,12 @@ export async function hashSessionToken(token: string): Promise<string> {
 		.join("");
 }
 
-export async function createSession(env: CloudflareEnv, userId: string): Promise<string> {
+/** `flow` marca a sessão aberta pelo Luwei Flow: ela só vale enquanto o Flow a confirmar. */
+export async function createSession(
+	env: CloudflareEnv,
+	userId: string,
+	flow?: { flowSessionId: string; flowEmpresaId: string },
+): Promise<string> {
 	const db = getDb(env);
 	const token = generateSessionToken();
 	const tokenHash = await hashSessionToken(token);
@@ -29,6 +36,7 @@ export async function createSession(env: CloudflareEnv, userId: string): Promise
 		userId,
 		tokenHash,
 		expiresAt,
+		...(flow ? { flowSessionId: flow.flowSessionId, flowEmpresaId: flow.flowEmpresaId, flowCheckedAt: new Date() } : {}),
 	});
 	await db.update(users).set({ lastSignInAt: new Date() }).where(eq(users.id, userId));
 
@@ -61,7 +69,34 @@ export async function getSessionFromToken(
 		.from(sessions)
 		.where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date())))
 		.limit(1);
-	return session ?? null;
+	if (!session) return null;
+	if (session.flowSessionId && !(await isFlowSessionStillAllowed(env, session))) return null;
+	return session;
+}
+
+/**
+ * Sessão aberta pelo Luwei Flow: passado o intervalo, só continua com a confirmação do Flow.
+ * Negada, é apagada; com o Flow fora do ar, o pedido é recusado e a sessão fica para a
+ * próxima tentativa, para uma falha curta não derrubar todo mundo.
+ */
+async function isFlowSessionStillAllowed(env: CloudflareEnv, session: typeof sessions.$inferSelect): Promise<boolean> {
+	const checkedAt = session.flowCheckedAt?.getTime() ?? 0;
+	if (Date.now() - checkedAt < LUWEI_FLOW_REVERIFY_MS) return true;
+	const db = getDb({ DB: env.DB_PRIMARY ?? env.DB });
+	const [owner] = await db.select({ flowUserId: users.flowUserId }).from(users).where(eq(users.id, session.userId)).limit(1);
+	const outcome = owner?.flowUserId && session.flowEmpresaId
+		? await verifyLuweiFlowSession(env, {
+			flowUserId: owner.flowUserId,
+			flowEmpresaId: session.flowEmpresaId,
+			flowSessionId: session.flowSessionId as string,
+		})
+		: "inactive";
+	if (outcome === "active") {
+		await db.update(sessions).set({ flowCheckedAt: new Date() }).where(eq(sessions.id, session.id));
+		return true;
+	}
+	if (outcome === "inactive") await db.delete(sessions).where(eq(sessions.id, session.id));
+	return false;
 }
 
 export async function deleteSession(env: CloudflareEnv, token: string): Promise<void> {

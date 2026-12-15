@@ -2423,6 +2423,7 @@
 	"authError.verificationFailed": "Не вдалося підтвердити. Спробуйте ще раз.",
 	"authError.lastMethod": "Залиште інший спосіб входу, перш ніж видаляти цей.",
 	"authError.accountDisabled": "Цей обліковий запис вимкнено.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "Запит ключа доступу скасовано або час очікування минув.",
 	"authError.codeMismatch": "Цей код не збігається.",
 	"authError.invalidCredentials": "Неправильна електронна пошта або пароль.",

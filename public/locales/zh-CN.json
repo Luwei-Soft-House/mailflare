@@ -2377,6 +2377,7 @@
 	"authError.verificationFailed": "验证失败。请重试。",
 	"authError.lastMethod": "移除此登录方式前，请保留另一种登录方式。",
 	"authError.accountDisabled": "此账户已停用。",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "通行密钥提示已取消或超时。",
 	"authError.codeMismatch": "该代码不匹配。",
 	"authError.invalidCredentials": "邮箱或密码无效。",

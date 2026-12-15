@@ -2377,6 +2377,7 @@
 	"authError.verificationFailed": "Verifikasi gagal. Coba lagi.",
 	"authError.lastMethod": "Pertahankan cara masuk lain sebelum menghapus cara ini.",
 	"authError.accountDisabled": "Akun ini dinonaktifkan.",
+	"authError.luweiFlowDenied": "Could not sign in through Luwei Flow. Sign in with your email and password or contact IT.",
 	"authError.passkeyCancelled": "Permintaan passkey dibatalkan atau waktu habis.",
 	"authError.codeMismatch": "Kode itu tidak cocok.",
 	"authError.invalidCredentials": "Email atau kata sandi tidak valid.",

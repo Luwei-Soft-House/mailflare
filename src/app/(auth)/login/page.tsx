@@ -11,8 +11,11 @@ export const dynamic = "force-dynamic";
 
 export const generateMetadata = () => authPageMetadata("auth.signIn");
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
-	const adding = (await searchParams).add === "1";
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ add?: string; flow?: string }> }) {
+	const params = await searchParams;
+	const adding = params.add === "1";
+	// A entrada pelo Luwei Flow foi recusada: a pessoa cai aqui e ainda pode entrar com a senha.
+	const flowDenied = params.flow === "negado";
 	const env = getEnv();
 	if (!(await hasAdminAccount(env))) redirect("/setup");
 	const cookieStore = await cookies();
@@ -21,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
 	return (
 		<AuthGuard mode="public" allowAuthenticated={adding}>
-			<LoginClient adding={adding} />
+			<LoginClient adding={adding} flowDenied={flowDenied} />
 		</AuthGuard>
 	);
 }
