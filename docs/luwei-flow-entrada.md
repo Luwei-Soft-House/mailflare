@@ -10,6 +10,7 @@ Contrato do lado do Flow: `docs/integracoes/produto-acesso.md` no repositório `
 2. Este servidor troca o código na função `produto-acesso` do Flow, com a chave do produto, e recebe só a identidade: identificador da pessoa no Flow, e-mail confirmado, empresa e sessão do Flow. Nenhum token do Flow chega aqui.
 3. A conta é encontrada pelo vínculo (`users.flow_user_id`). Sem vínculo, o primeiro é feito quando o e-mail confirmado no Flow é igual ao endereço de login de uma conta ativa ainda não vinculada.
 4. A sessão criada guarda a sessão e a empresa do Flow. A cada 15 minutos de uso o servidor reconsulta o Flow:
+5. O servidor responde com o cookie da sessão e leva o navegador a `/login?flow=entrada`. Essa tela busca o token da sessão nova pelo caminho da troca de conta (`POST /api/auth/switch`, cookie httpOnly, mesma origem), guarda no lugar do token de um login anterior e só então abre a caixa de entrada. Sem esse passo o cliente web seguiria mandando o token antigo, que vale mais que o cookie, e a pessoa veria a conta anterior. Se a troca falhar, o token antigo é apagado e a sessão segue só pelo cookie.
    - confirmada: continua;
    - negada (saiu do Flow, perdeu a concessão, foi inativada): a sessão é apagada;
    - Flow fora do ar: o pedido é recusado e a sessão fica para a tentativa seguinte.

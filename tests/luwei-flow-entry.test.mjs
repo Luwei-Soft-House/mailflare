@@ -16,8 +16,16 @@ const fixtures = await Promise.all([
 	loadFixture({ name: "luwei-flow-utils", entryPoint: "src/lib/auth/luwei-flow-utils.ts", mocks: {} }),
 	loadFixture({ name: "luwei-flow", entryPoint: "src/lib/auth/luwei-flow.ts", mocks }),
 	loadFixture({ name: "luwei-flow-session", entryPoint: "src/lib/auth/session.ts", mocks }),
+	loadFixture({
+		name: "luwei-flow-client",
+		entryPoint: "src/lib/auth/luwei-flow-client.ts",
+		mocks: {
+			"@/lib/auth/client": `export function setClientSessionToken(token){globalThis.luweiFlowClient.push(["set",token])}
+				export function clearClientSessionToken(){globalThis.luweiFlowClient.push(["clear"])}`,
+		},
+	}),
 ]);
-const [utils, flow, session] = await Promise.all(fixtures.map((fixture) => fixture.import()));
+const [utils, flow, session, client] = await Promise.all(fixtures.map((fixture) => fixture.import()));
 
 const FLOW_USER = "a1000000-0000-4000-8000-000000000001";
 const OTHER_FLOW_USER = "a2000000-0000-4000-8000-000000000002";
@@ -53,6 +61,7 @@ beforeEach(() => {
 after(() => {
 	sqlite?.close();
 	delete globalThis.luweiFlowEntry;
+	delete globalThis.luweiFlowClient;
 	globalThis.fetch = realFetch;
 	for (const fixture of fixtures) fixture.dispose();
 });
@@ -202,4 +211,33 @@ test("sessão do Flow de conta que perdeu o vínculo ou a chave do produto não 
 	assert.equal(await session.getSessionFromToken(env, semChave), null);
 	assert.equal(sessionCount(), 0);
 	assert.equal(calls.length, 0);
+});
+
+test("o navegador troca o token guardado pelo da sessão aberta pelo Flow", async () => {
+	globalThis.luweiFlowClient = [];
+	const requests = [];
+	globalThis.fetch = async (url, init) => {
+		requests.push({ url, init });
+		return new Response(JSON.stringify({ ok: true, token: "token-novo" }), { status: 200 });
+	};
+	assert.equal(await client.syncLuweiFlowSession("u1"), true);
+	assert.deepEqual(globalThis.luweiFlowClient, [["set", "token-novo"]]);
+	assert.equal(requests[0].url, "/api/auth/switch");
+	assert.deepEqual(JSON.parse(requests[0].init.body), { userId: "u1" });
+	// Sem Authorization: quem responde é o cookie novo, não o token antigo do navegador.
+	assert.deepEqual(Object.keys(requests[0].init.headers), ["Content-Type"]);
+});
+
+test("sem o token novo, o token antigo do navegador é apagado", async () => {
+	for (const answer of [
+		() => new Response(JSON.stringify({ error: "Sign in again to use this account" }), { status: 401 }),
+		() => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+		() => new Response("<html>", { status: 200 }),
+		() => { throw new Error("rede"); },
+	]) {
+		globalThis.luweiFlowClient = [];
+		globalThis.fetch = async () => answer();
+		assert.equal(await client.syncLuweiFlowSession("u1"), false);
+		assert.deepEqual(globalThis.luweiFlowClient, [["clear"]]);
+	}
 });

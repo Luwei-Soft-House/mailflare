@@ -11,7 +11,7 @@ import { createSession, SESSION_COOKIE } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 /** Caminhos fixos, relativos à origem do pedido: nada do que chega na URL decide o destino. */
-function leave(request: Request, path: "/inbox" | "/login?flow=negado"): NextResponse {
+function leave(request: Request, path: "/login?flow=entrada" | "/login?flow=negado"): NextResponse {
 	const response = NextResponse.redirect(new URL(path, request.url), 302);
 	response.headers.set("Cache-Control", "no-store");
 	response.headers.set("Referrer-Policy", "no-referrer");
@@ -21,6 +21,9 @@ function leave(request: Request, path: "/inbox" | "/login?flow=negado"): NextRes
 /**
  * Entrada pelo Luwei Flow: `GET /api/auth/luwei-flow/entrada?codigo=<43 caracteres>`.
  * Toda recusa leva à mesma tela de login, sem dizer o motivo.
+ * A entrada aceita passa pela tela de login com `flow=entrada`, que troca o token guardado
+ * no navegador pelo da sessão nova antes de abrir a caixa de entrada: o cliente web manda
+ * esse token em todo pedido, e o de um login anterior valeria mais que o cookie novo.
  */
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -36,7 +39,7 @@ export async function GET(request: Request) {
 	const token = await createSession(env, user.id, { flowSessionId: identity.flowSessionId, flowEmpresaId: identity.empresaId });
 	await recordAuthActivity(env, { action: "auth.luwei_flow_login", userId: user.id, request });
 
-	const response = leave(request, "/inbox");
+	const response = leave(request, "/login?flow=entrada");
 	response.cookies.set(SESSION_COOKIE, token, cookieOptions());
 	const jar = await cookies();
 	await rememberLogin(env, response, jar.get(ACCOUNTS_COOKIE)?.value, token, jar.get(SESSION_COOKIE)?.value);
