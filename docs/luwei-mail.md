@@ -35,6 +35,10 @@ Secrets do GitHub Actions:
 3. Admin → Domínios: adicione `luwei.com.br` com envio **Resend** e informe a chave; adicione o domínio de recebimento escolhido com **Cloudflare**.
 4. Crie as caixas e envie uma mensagem de teste.
 
+## Integração com o Luwei Flow
+
+O Luwei Flow provisiona contas e caixas na admissão, valida o vínculo de quem já trabalha, delega caixas e suspende ou reativa contas no desligamento pela API de administração. O contrato, os modos por domínio (nativo ou Google Workspace) e as autorizações do Google estão em [luwei-flow-provisionamento.md](luwei-flow-provisionamento.md).
+
 ## Identidade visual
 
 `src/app/luwei-theme.css` remapeia a paleta do Tailwind para os tokens Flow OS (`--flow-*`, mesma fonte de `luwei-flow/src/styles/flowos-tokens.css`) em claro e escuro, aplica o degradê da marca na ação primária e usa Geist + Bricolage Grotesque. Nome padrão: Luwei Mail. Idioma padrão: pt-BR.
