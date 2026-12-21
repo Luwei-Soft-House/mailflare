@@ -24,8 +24,8 @@ export type LuweiFlowIdentity = {
 /** `inactive` encerra a sessão; `unavailable` nega o pedido atual e mantém a sessão para a próxima tentativa. */
 export type LuweiFlowVerification = "active" | "inactive" | "unavailable";
 
-/** Intervalo de reverificação em milissegundos, limitado a 15 minutos. */
-export const LUWEI_FLOW_REVERIFY_MS = MAX_REVERIFY_SECONDS * 1000;
+/** Prazo máximo para reutilizar uma verificação de presença nas sessões do Flow. */
+export const LUWEI_FLOW_REVERIFY_MS = 5_000;
 
 export function clampReverifyMs(seconds: number): number {
 	return Math.min(Math.max(seconds, MIN_REVERIFY_SECONDS), MAX_REVERIFY_SECONDS) * 1000;

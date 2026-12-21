@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getEnv } from "@/lib/cloudflare";
 import { ACCOUNTS_COOKIE, cookieOptions, rememberLogin } from "@/lib/auth/accounts";
 import { recordAuthActivity } from "@/lib/auth/activity";
-import { getLuweiFlowPendingUser, isLuweiFlowEntryConfigured } from "@/lib/auth/luwei-flow";
+import { getLuweiFlowPendingUser, isLuweiFlowEntryConfigured, verifyLuweiFlowSession } from "@/lib/auth/luwei-flow";
 import { LUWEI_FLOW_PENDING_COOKIE, openLuweiFlowPendingEntry } from "@/lib/auth/luwei-flow-pending";
 import { allowLoginAttempt } from "@/lib/auth/rate-limit";
 import { createSession, SESSION_COOKIE } from "@/lib/auth/session";
@@ -15,7 +15,7 @@ function fromThisOrigin(request: Request): boolean {
 	const origin = request.headers.get("Origin");
 	if (!origin) return false;
 	try {
-		return new URL(origin).host === new URL(request.url).host;
+		return new URL(origin).origin === new URL(request.url).origin;
 	} catch {
 		return false;
 	}
@@ -50,7 +50,14 @@ export async function POST(request: Request) {
 		return response;
 	}
 	const user = pending ? await getLuweiFlowPendingUser(env, pending.userId) : null;
-	if (!pending || !user) return answer({ error: "Denied" }, 403);
+	if (!pending || !user?.flowUserId) return answer({ error: "Denied" }, 403);
+
+	const verification = await verifyLuweiFlowSession(env, {
+		flowUserId: user.flowUserId,
+		flowEmpresaId: pending.flowEmpresaId,
+		flowSessionId: pending.flowSessionId,
+	});
+	if (verification !== "active") return answer({ error: "Denied" }, verification === "inactive" ? 403 : 503);
 
 	const token = await createSession(env, user.id, { flowSessionId: pending.flowSessionId, flowEmpresaId: pending.flowEmpresaId });
 	await recordAuthActivity(env, { action: "auth.luwei_flow_login", userId: user.id, request });

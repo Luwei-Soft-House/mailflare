@@ -30,7 +30,12 @@ export class RealtimeHubRegistry {
 		const set = this.sockets.get(userId) ?? new Set();
 		set.add(socket);
 		this.sockets.set(userId, set);
-		if (until !== null) this.deadlines.set(socket, until);
+		let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+		if (until !== null) {
+			this.deadlines.set(socket, until);
+			expiryTimer = setTimeout(() => this.closeIfOverdue(socket), Math.max(0, until - Date.now()));
+			expiryTimer.unref();
+		}
 		socket.on("message", (data) => {
 			if (this.closeIfOverdue(socket)) return;
 			const message = data.toString();
@@ -44,10 +49,11 @@ export class RealtimeHubRegistry {
 				if (ping.type !== "ping" || !this.env) return;
 				const revision = await getUserMailRevision(this.env, userId);
 				const notification: RevisionNotification = { type: "revision", revision, changed: ping.revision !== null && ping.revision !== revision };
-				socket.send(JSON.stringify(notification));
+				if (!this.closeIfOverdue(socket)) socket.send(JSON.stringify(notification));
 			})().catch(() => socket.close(1011, "Revision lookup failed"));
 		});
 		socket.on("close", () => {
+			clearTimeout(expiryTimer);
 			set.delete(socket);
 			if (set.size === 0) this.sockets.delete(userId);
 		});

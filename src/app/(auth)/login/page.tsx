@@ -28,8 +28,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 	if (flowEntry) {
 		const pending = await openLuweiFlowPendingEntry(env.LUWEI_FLOW_ACCESS_KEY, cookieStore.get(LUWEI_FLOW_PENDING_COOKIE)?.value);
 		const entering = pending ? await getLuweiFlowPendingUser(env, pending.userId) : null;
-		if (entering) {
-			return <FlowConfirm userId={entering.id} name={entering.name} email={entering.email} currentEmail={current && current.id !== entering.id ? current.email : null} />;
+		if (entering && pending) {
+			return <FlowConfirm autoConfirm={pending.autoConfirm === true} userId={entering.id} name={entering.name} email={entering.email} currentEmail={current && current.id !== entering.id ? current.email : null} />;
 		}
 	}
 	if (current && !adding) redirect("/inbox");

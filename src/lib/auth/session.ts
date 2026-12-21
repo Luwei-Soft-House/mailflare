@@ -87,16 +87,23 @@ export async function isFlowSessionStillAllowed(
 	session: Pick<typeof sessions.$inferSelect, "id" | "userId" | "flowSessionId" | "flowEmpresaId" | "flowCheckedAt">,
 ): Promise<boolean> {
 	const checkedAt = session.flowCheckedAt?.getTime() ?? 0;
-	if (Date.now() - checkedAt < LUWEI_FLOW_REVERIFY_MS) return true;
 	const db = getDb({ DB: env.DB_PRIMARY ?? env.DB });
-	const [owner] = await db.select({ flowUserId: users.flowUserId }).from(users).where(eq(users.id, session.userId)).limit(1);
-	const outcome = owner?.flowUserId && session.flowEmpresaId
-		? await verifyLuweiFlowSession(env, {
-			flowUserId: owner.flowUserId,
-			flowEmpresaId: session.flowEmpresaId,
-			flowSessionId: session.flowSessionId as string,
-		})
-		: "inactive";
+	const [owner] = await db.select({
+		flowUserId: users.flowUserId,
+		disabled: users.disabled,
+		deletedAt: users.deletedAt,
+		totpEnabled: users.totpEnabled,
+	}).from(users).where(eq(users.id, session.userId)).limit(1);
+	if (!owner?.flowUserId || owner.disabled || owner.deletedAt || owner.totpEnabled || !session.flowEmpresaId || !session.flowSessionId) {
+		await db.delete(sessions).where(eq(sessions.id, session.id));
+		return false;
+	}
+	if (Date.now() - checkedAt < LUWEI_FLOW_REVERIFY_MS) return true;
+	const outcome = await verifyLuweiFlowSession(env, {
+		flowUserId: owner.flowUserId,
+		flowEmpresaId: session.flowEmpresaId,
+		flowSessionId: session.flowSessionId,
+	});
 	if (outcome === "active") {
 		await db.update(sessions).set({ flowCheckedAt: new Date() }).where(eq(sessions.id, session.id));
 		return true;
