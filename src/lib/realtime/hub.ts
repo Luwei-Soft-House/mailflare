@@ -20,7 +20,14 @@ export class RealtimeHub extends DurableObject<CloudflareEnv> {
 			// Sessão aberta pelo Luwei Flow: a conexão vale até a próxima reverificação.
 			const until = Number(request.headers.get("X-Mailflare-Realtime-Until"));
 			this.ctx.acceptWebSocket(server);
-			server.serializeAttachment(Number.isFinite(until) && until > 0 ? { userId, until } : { userId });
+			const deadline = Number.isFinite(until) && until > 0 ? until : undefined;
+			server.serializeAttachment({ userId, until: deadline });
+			if (deadline !== undefined) {
+				await this.ctx.blockConcurrencyWhile(async () => {
+					const alarm = await this.ctx.storage.getAlarm();
+					if (alarm === null || deadline < alarm) await this.ctx.storage.setAlarm(deadline);
+				});
+			}
 
 			return new Response(null, { status: 101, webSocket: client });
 		}
@@ -42,6 +49,18 @@ export class RealtimeHub extends DurableObject<CloudflareEnv> {
 		}
 
 		return new Response("Not found", { status: 404 });
+	}
+
+	async alarm(): Promise<void> {
+		await this.ctx.blockConcurrencyWhile(async () => {
+			let next = Infinity;
+			for (const socket of this.ctx.getWebSockets()) {
+				if (this.closeIfOverdue(socket)) continue;
+				const attachment = socket.deserializeAttachment() as { until?: number } | null;
+				if (attachment?.until !== undefined) next = Math.min(next, attachment.until);
+			}
+			if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
+		});
 	}
 
 	/** Conexão com prazo vencido é fechada em vez de receber o aviso; o cliente reconecta e é reverificado. */
@@ -71,7 +90,7 @@ export class RealtimeHub extends DurableObject<CloudflareEnv> {
 		try {
 			const revision = await getUserMailRevision(this.env, userId.userId);
 			const notification: RevisionNotification = { type: "revision", revision, changed: ping.revision !== null && ping.revision !== revision };
-			socket.send(JSON.stringify(notification));
+			if (!this.closeIfOverdue(socket)) socket.send(JSON.stringify(notification));
 		} catch {
 			socket.close(1011, "Revision lookup failed");
 		}

@@ -356,11 +356,11 @@ test("a conexão em tempo real de sessão do Flow recebe prazo; a por senha não
 	assert.equal(await session.getRealtimeAccess(env, desativada), null);
 	assert.equal(await session.getRealtimeAccess(env, "token-que-nao-existe"), null);
 	const fresh = await session.getRealtimeAccess(env, flowToken, now);
-	assert.ok(fresh.until > now + 14 * 60_000 && fresh.until <= now + 15 * 60_000 + 1000);
+	assert.ok(fresh.until > now && fresh.until <= now + utils.LUWEI_FLOW_REVERIFY_MS);
 
 	// Vencida e confirmada na hora: o prazo conta de agora, não da consulta antiga.
 	sqlite.exec("UPDATE sessions SET flow_checked_at = 1");
-	assert.deepEqual(await session.getRealtimeAccess(env, flowToken, now), { userId: "u1", until: now + 15 * 60_000 });
+	assert.deepEqual(await session.getRealtimeAccess(env, flowToken, now), { userId: "u1", until: now + utils.LUWEI_FLOW_REVERIFY_MS });
 	assert.equal(calls.length, 1);
 
 	sqlite.exec("UPDATE sessions SET flow_checked_at = 1");
@@ -396,4 +396,27 @@ test("conexão em tempo real com prazo vencido é fechada em vez de receber o av
 	assert.equal(outra.closed, 4401);
 	emDia.handlers.message("ping");
 	assert.deepEqual(emDia.sent.slice(1), ["pong"]);
+});
+
+test("o WebSocket federado ocioso fecha sozinho ao vencer o prazo", { timeout: 2_000 }, async () => {
+	const { WebSocket, WebSocketServer } = await import("ws");
+	const { once } = await import("node:events");
+	const registry = new realtime.RealtimeHubRegistry();
+	const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+	try {
+		await once(server, "listening");
+		server.on("connection", (socket) => registry.attach("u1", socket, Date.now() + 75));
+		const browser = new WebSocket(`ws://127.0.0.1:${server.address().port}`);
+		try {
+			const closed = once(browser, "close");
+			await once(browser, "open");
+			const [code] = await closed;
+			assert.equal(code, 4401);
+		} finally {
+			browser.terminate();
+		}
+	} finally {
+		for (const socket of server.clients) socket.terminate();
+		await new Promise((resolve) => server.close(resolve));
+	}
 });
