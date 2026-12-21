@@ -420,3 +420,24 @@ test("o WebSocket federado ocioso fecha sozinho ao vencer o prazo", { timeout: 2
 		await new Promise((resolve) => server.close(resolve));
 	}
 });
+
+test("somente a entrada pendente com autorização assinada pode concluir automaticamente", async () => {
+	const entry = { userId: "u1", flowSessionId: FLOW_SESSION, flowEmpresaId: EMPRESA };
+	const key = "k".repeat(40);
+	const normal = await pending.sealLuweiFlowPendingEntry(key, entry);
+	const automatic = await pending.sealLuweiFlowPendingEntry(key, { ...entry, autoConfirm: true });
+	assert.equal((await pending.openLuweiFlowPendingEntry(key, normal)).autoConfirm, undefined);
+	assert.equal((await pending.openLuweiFlowPendingEntry(key, automatic)).autoConfirm, true);
+	const [payload] = automatic.split(".");
+	assert.equal(await pending.openLuweiFlowPendingEntry(key, payload + "." + normal.split(".")[1]), null);
+});
+
+test("ativar MFA local encerra a sessão federada mesmo dentro do intervalo de revalidação", async () => {
+	addUser("u1", "pessoa@exemplo.test", { flowUserId: FLOW_USER });
+	const token = await session.createSession(env, "u1", { flowSessionId: FLOW_SESSION, flowEmpresaId: EMPRESA });
+	const local = await session.createSession(env, "u1");
+	sqlite.exec("UPDATE users SET totp_enabled = 1");
+	assert.equal(await session.getSessionFromToken(env, token), null);
+	assert.ok(await session.getSessionFromToken(env, local));
+	assert.equal(sessionCount(), 1);
+});

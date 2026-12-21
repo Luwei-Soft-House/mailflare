@@ -11,7 +11,7 @@
 export const LUWEI_FLOW_PENDING_COOKIE = "ep_flow_entry";
 export const LUWEI_FLOW_PENDING_SECONDS = 300;
 
-export type LuweiFlowPendingEntry = { userId: string; flowSessionId: string; flowEmpresaId: string };
+export type LuweiFlowPendingEntry = { userId: string; flowSessionId: string; flowEmpresaId: string; autoConfirm?: true };
 
 const CONTEXT = "luwei-mail:entrada-pendente:v1";
 const encoder = new TextEncoder();
@@ -41,6 +41,7 @@ export async function sealLuweiFlowPendingEntry(accessKey: string, entry: LuweiF
 		u: entry.userId,
 		s: entry.flowSessionId,
 		e: entry.flowEmpresaId,
+		a: entry.autoConfirm === true,
 		x: now + LUWEI_FLOW_PENDING_SECONDS * 1000,
 	})));
 	const signature = await crypto.subtle.sign("HMAC", await signingKey(accessKey), encoder.encode(payload));
@@ -64,7 +65,7 @@ export async function openLuweiFlowPendingEntry(
 		const data = bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>) : null;
 		if (!data || typeof data.u !== "string" || typeof data.s !== "string" || typeof data.e !== "string") return null;
 		if (typeof data.x !== "number" || data.x <= now) return null;
-		return { userId: data.u, flowSessionId: data.s, flowEmpresaId: data.e };
+		return { userId: data.u, flowSessionId: data.s, flowEmpresaId: data.e, ...(data.a === true ? { autoConfirm: true } : {}) };
 	} catch {
 		return null;
 	}

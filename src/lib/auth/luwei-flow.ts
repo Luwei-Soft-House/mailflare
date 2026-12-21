@@ -77,7 +77,7 @@ export async function resolveLuweiFlowUser(
 ): Promise<typeof users.$inferSelect | null> {
 	// Leitura no primário: um vínculo recém-gravado ou uma conta recém-desativada tem de ser vista.
 	const db = getDb({ DB: env.DB_PRIMARY ?? env.DB });
-	const usable = (user: typeof users.$inferSelect | undefined) => (user && !user.disabled && !user.deletedAt ? user : null);
+	const usable = (user: typeof users.$inferSelect | undefined) => (user && !user.disabled && !user.deletedAt && !user.totpEnabled ? user : null);
 
 	const [linked] = await db.select().from(users).where(eq(users.flowUserId, identity.flowUserId)).limit(1);
 	if (linked) return usable(linked);
@@ -105,5 +105,5 @@ export async function resolveLuweiFlowUser(
 export async function getLuweiFlowPendingUser(env: CloudflareEnv, userId: string): Promise<typeof users.$inferSelect | null> {
 	const db = getDb({ DB: env.DB_PRIMARY ?? env.DB });
 	const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-	return user && !user.disabled && !user.deletedAt && user.flowUserId ? user : null;
+	return user && !user.disabled && !user.deletedAt && !user.totpEnabled && user.flowUserId ? user : null;
 }

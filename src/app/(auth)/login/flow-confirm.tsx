@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ShieldCheck } from "@/components/icons";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { useLanguage } from "@/components/language-provider";
@@ -8,12 +8,19 @@ import { Button } from "@/components/ui/button";
 import { cancelLuweiFlowEntry, confirmLuweiFlowEntry } from "@/lib/auth/luwei-flow-client";
 
 /**
- * Último passo da entrada pelo Luwei Flow: mostra a conta e só abre a sessão no clique.
+ * A entrada de origem autenticada conclui automaticamente. A entrada por link pede aceite.
  * `currentEmail` é a conta que este navegador já tem aberta, quando é outra.
  */
-export function FlowConfirm({ userId, name, email, currentEmail }: { userId: string; name: string; email: string; currentEmail: string | null }) {
+export function FlowConfirm({ userId, name, email, currentEmail, autoConfirm }: { userId: string; name: string; email: string; currentEmail: string | null; autoConfirm: boolean }) {
 	const { t } = useLanguage();
-	const [busy, setBusy] = useState(false);
+	const [busy, setBusy] = useState(autoConfirm);
+	const autoEntry = useRef(false);
+
+	useEffect(() => {
+		if (!autoConfirm || autoEntry.current) return;
+		autoEntry.current = true;
+		void confirmLuweiFlowEntry(userId).then((ok) => window.location.replace(ok ? "/inbox" : "/login?flow=negado"));
+	}, [autoConfirm, userId]);
 
 	async function onConfirm() {
 		setBusy(true);
@@ -24,6 +31,10 @@ export function FlowConfirm({ userId, name, email, currentEmail }: { userId: str
 		setBusy(true);
 		await cancelLuweiFlowEntry();
 		window.location.replace(currentEmail ? "/inbox" : "/login");
+	}
+
+	if (autoConfirm) {
+		return <AuthShell icon={ShieldCheck} title={t("auth.signingIn")} description={email}><p role="status">{t("auth.signingIn")}</p></AuthShell>;
 	}
 
 	return (

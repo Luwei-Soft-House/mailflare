@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** Caminhos fixos, relativos à origem do pedido: nada do que chega na URL decide o destino. */
 function leave(request: Request, path: "/login?flow=entrada" | "/login?flow=negado"): NextResponse {
-	const response = NextResponse.redirect(new URL(path, request.url), 302);
+	const response = NextResponse.redirect(new URL(path, request.url), 303);
 	response.headers.set("Cache-Control", "no-store");
 	response.headers.set("Referrer-Policy", "no-referrer");
 	return response;
@@ -27,9 +27,18 @@ function leave(request: Request, path: "/login?flow=entrada" | "/login?flow=nega
  * conta de ninguém sem esse aceite.
  */
 export async function GET(request: Request) {
+	return stageEntry(request, new URL(request.url).searchParams.get("codigo"), false);
+}
+
+export async function POST(request: Request) {
+	if (request.headers.get("Origin") !== "https://luweiflow.com.br") return leave(request, "/login?flow=negado");
+	const body = await request.formData().catch(() => null);
+	return stageEntry(request, body?.get("codigo"), true);
+}
+
+async function stageEntry(request: Request, codigo: unknown, trustedOrigin: boolean) {
 	const env = getEnv();
-	const codigo = new URL(request.url).searchParams.get("codigo") ?? "";
-	if (!isLuweiFlowEntryConfigured(env) || !LUWEI_FLOW_CODE_PATTERN.test(codigo)) return leave(request, "/login?flow=negado");
+	if (!isLuweiFlowEntryConfigured(env) || typeof codigo !== "string" || !LUWEI_FLOW_CODE_PATTERN.test(codigo)) return leave(request, "/login?flow=negado");
 	if (!(await allowLoginAttempt(env, request))) return leave(request, "/login?flow=negado");
 
 	const identity = await redeemLuweiFlowCode(env, codigo);
@@ -41,6 +50,7 @@ export async function GET(request: Request) {
 		userId: user.id,
 		flowSessionId: identity.flowSessionId,
 		flowEmpresaId: identity.empresaId,
+		...(trustedOrigin ? { autoConfirm: true } : {}),
 	});
 	const response = leave(request, "/login?flow=entrada");
 	response.cookies.set(LUWEI_FLOW_PENDING_COOKIE, pending, cookieOptions(LUWEI_FLOW_PENDING_SECONDS));
