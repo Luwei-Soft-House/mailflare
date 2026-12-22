@@ -15,6 +15,8 @@
 		"INTERNAL_TEAM_LICENSE": "true",
 		// Entrada pelo Luwei Flow (docs/luwei-flow-entrada.md). A chave é o segredo LUWEI_FLOW_ACCESS_KEY.
 		"LUWEI_FLOW_ACCESS_URL": "https://fsbbxasjpncrygxealmg.supabase.co/functions/v1/produto-acesso",
+		// Conta Google pelo cliente OAuth do Luwei Flow (docs/google-oauth.md); usa a mesma chave do produto.
+		"LUWEI_FLOW_GOOGLE_URL": "https://fsbbxasjpncrygxealmg.supabase.co/functions/v1/produto-google",
 	},
 	"keep_vars": true,
 	"compatibility_flags": [

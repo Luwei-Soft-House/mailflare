@@ -3,8 +3,8 @@ import { getDb } from "@/db";
 import { messages } from "@/db/schema";
 import { getEmailAddress } from "@/lib/email/address";
 import type { OutboundProviderConfig, OutboundProviderMessage, OutboundProviderResult } from "@/lib/email/outbound-provider-types";
-import { GmailClient } from "./api";
 import { getGmailLink } from "./links";
+import { gmailClientForAddress } from "./oauth";
 import { buildRawMime } from "./mime-utils";
 import { chooseOutboundRoute } from "./sync-utils";
 
@@ -44,7 +44,7 @@ export async function sendWithGmail(
 	config: Extract<OutboundProviderConfig, { provider: "gmail" }>,
 	message: OutboundProviderMessage,
 ): Promise<OutboundProviderResult> {
-	const client = GmailClient.fromEnv(env, config.googleEmail);
+	const client = await gmailClientForAddress(env, config.googleEmail);
 	const messageId = message.headers?.["Message-ID"] ?? mintMessageId(message.from);
 	const sent = await client.sendRawMessage(buildRawMime(message, { messageId }), config.threadId);
 	// Gmail may replace the Message-ID; replies will name the one it delivered.

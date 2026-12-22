@@ -37,24 +37,35 @@ export function getServiceAccount(env: CloudflareEnv): GoogleServiceAccount {
 	return parseServiceAccount((env as { GOOGLE_SERVICE_ACCOUNT_JSON?: string }).GOOGLE_SERVICE_ACCOUNT_JSON);
 }
 
-/** The Gmail REST calls the connector uses, as the impersonated `userEmail`. */
+/** Where a client gets its bearer token: the service account impersonating the user, or the user's own OAuth grant. */
+export type GmailTokenSource = () => Promise<string>;
+
+/** The Gmail REST calls the connector uses, as `userEmail`. */
 export class GmailClient {
 	private readonly fetcher: typeof fetch;
+	private readonly tokenSource: GmailTokenSource;
 
 	constructor(
-		private readonly account: GoogleServiceAccount,
+		account: GoogleServiceAccount | GmailTokenSource,
 		readonly userEmail: string,
 		private readonly options: GmailClientOptions = {},
 	) {
 		this.fetcher = options.fetch ?? ((input, init) => fetch(input, init));
+		this.tokenSource = typeof account === "function" ? account : () => getGmailAccessToken(account, this.userEmail, this.options);
 	}
 
+	/** The service account with domain-wide delegation, impersonating `userEmail`. */
 	static fromEnv(env: CloudflareEnv, userEmail: string, options?: GmailClientOptions): GmailClient {
 		return new GmailClient(getServiceAccount(env), userEmail, options);
 	}
 
+	/** The account's own OAuth grant (src/lib/gmail/oauth.ts). */
+	static withToken(tokenSource: GmailTokenSource, userEmail: string, options?: GmailClientOptions): GmailClient {
+		return new GmailClient(tokenSource, userEmail, options);
+	}
+
 	private async request<T>(url: string, init: RequestInit = {}): Promise<T> {
-		const token = await getGmailAccessToken(this.account, this.userEmail, this.options);
+		const token = await this.tokenSource();
 		const headers = new Headers(init.headers);
 		headers.set("Authorization", `Bearer ${token}`);
 		if (init.body && typeof init.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");

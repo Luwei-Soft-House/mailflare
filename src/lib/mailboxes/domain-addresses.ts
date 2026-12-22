@@ -3,6 +3,7 @@ import type { AppDatabase } from "@/db";
 import { domains, mailboxAliases, mailboxes } from "@/db/schema";
 import { deleteEmailRoutingRuleForAddress, ensureEmailRoutingRuleToWorker } from "@/lib/cloudflare-api";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
+import { EXTERNAL_ACCOUNT_ROUTING_STATUS } from "./domain-addresses-utils";
 import type { MailboxDomainAddressInput } from "./domain-addresses-types";
 import type { CfEmailRoutingRuleChange } from "@/lib/cloudflare-api.types";
 
@@ -23,7 +24,7 @@ export async function getMailboxDomainAddresses(
 	mailbox: MailboxDomainAddressInput,
 ): Promise<string[]> {
 	const [primaryDomain] = await db
-		.select({ hostname: domains.hostname, userId: domains.userId })
+		.select({ hostname: domains.hostname, userId: domains.userId, routingStatus: domains.routingStatus })
 		.from(domains)
 		.where(eq(domains.id, mailbox.domainId))
 		.limit(1);
@@ -31,7 +32,9 @@ export async function getMailboxDomainAddresses(
 
 	const primaryAddress = `${mailbox.localPart}@${primaryDomain.hostname}`.toLowerCase();
 	const aliasAddresses = await getMailboxAliasAddresses(db, mailbox.id);
-	if (!mailbox.useAllDomains) {
+	// A caixa de uma conta externa conectada pela própria pessoa nunca ganha endereços nos
+	// domínios corporativos, mesmo que "todos os domínios" seja ligado nela depois.
+	if (!mailbox.useAllDomains || primaryDomain.routingStatus === EXTERNAL_ACCOUNT_ROUTING_STATUS) {
 		return [...new Set([primaryAddress, ...aliasAddresses])];
 	}
 
