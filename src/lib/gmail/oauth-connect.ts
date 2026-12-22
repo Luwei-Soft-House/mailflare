@@ -1,8 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, notExists } from "drizzle-orm";
 import { getDb } from "@/db";
 import { domains, gmailLinks, mailboxAliases, mailboxes, users } from "@/db/schema";
 import { MANUAL_ZONE_ID } from "@/lib/domains/provision";
 import { newId } from "@/lib/ids";
+import { EXTERNAL_ACCOUNT_ROUTING_STATUS } from "@/lib/mailboxes/domain-addresses-utils";
 import { GmailClient } from "./api";
 import type { GmailLinkSummary } from "./gmail-types";
 import { getGmailLink, linkMailboxToGmail, requestGmailSync, toGmailLinkSummary, unlinkMailboxFromGmail } from "./links";
@@ -85,7 +86,7 @@ export async function connectGoogleAccount(env: CloudflareEnv, user: { id: strin
 						// Nunca "active": assim o domínio fica fora dos endereços de "todos os domínios" das
 						// caixas corporativas e da resolução de e-mail recebido.
 						status: "pending",
-						routingStatus: "external",
+						routingStatus: EXTERNAL_ACCOUNT_ROUTING_STATUS,
 						sendingProvider: "none",
 						receivingProvider: "none",
 						dnsSkipped: true,
@@ -103,7 +104,7 @@ export async function connectGoogleAccount(env: CloudflareEnv, user: { id: strin
 			try {
 				await db.insert(mailboxes).values({ id: mailboxId, userId: user.id, domainId, localPart: address.localPart, displayName: user.name ?? null, type: "personal", useAllDomains: false });
 			} catch {
-				if (createdDomainId) await db.delete(domains).where(eq(domains.id, createdDomainId));
+				if (createdDomainId) await removeUnusedExternalDomain(db, createdDomainId);
 				return { ok: false, reason: "taken" };
 			}
 			created = { mailboxId, domainId: createdDomainId };
@@ -114,9 +115,19 @@ export async function connectGoogleAccount(env: CloudflareEnv, user: { id: strin
 	if (result.ok) return { ok: true, link: result.link };
 	if (created) {
 		await db.delete(mailboxes).where(eq(mailboxes.id, created.mailboxId));
-		if (created.domainId) await db.delete(domains).where(eq(domains.id, created.domainId));
+		if (created.domainId) await removeUnusedExternalDomain(db, created.domainId);
 	}
 	return { ok: false, reason: result.status === 409 ? "taken" : "google" };
+}
+
+/**
+ * Desfaz o domínio criado por uma conexão que falhou, mas só se nenhuma caixa o usa: outra
+ * conexão simultânea pode ter aproveitado o mesmo domínio, e apagá-lo levaria a caixa dela junto.
+ */
+async function removeUnusedExternalDomain(db: ReturnType<typeof getDb>, domainId: string): Promise<void> {
+	await db
+		.delete(domains)
+		.where(and(eq(domains.id, domainId), notExists(db.select({ id: mailboxes.id }).from(mailboxes).where(eq(mailboxes.domainId, domainId)))));
 }
 
 /** As contas Google ligadas às caixas da pessoa. `selfService`: conectada por ela, pelo login do Google. */

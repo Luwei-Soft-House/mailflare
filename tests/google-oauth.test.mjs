@@ -190,6 +190,10 @@ test("connecting a Gmail account creates the person's own mailbox, synced with t
 	assert.equal(result.link.mailboxId, mailbox.id);
 	// A pending domain stays out of the "all domains" addresses of corporate mailboxes.
 	assert.deepEqual(await getMailboxDomainAddresses(getDb(env), { id: "mb1", domainId: "d1", localPart: "ana", useAllDomains: true }), ["ana@luwei.com.br", "ana@grupoluwei.com.br"]);
+	// Turning "all domains" on later never gives the external mailbox a corporate address.
+	const [externalDomain] = all("SELECT id, routing_status FROM domains WHERE hostname = 'gmail.com'");
+	assert.equal(externalDomain.routing_status, "external");
+	assert.deepEqual(await getMailboxDomainAddresses(getDb(env), { id: mailbox.id, domainId: externalDomain.id, localPart: "ana.pessoal", useAllDomains: true }), ["ana.pessoal@gmail.com"]);
 	// The corporate mailbox is untouched.
 	assert.equal(all("SELECT COUNT(*) AS n FROM gmail_links WHERE mailbox_id = 'mb1'")[0].n, 0);
 
