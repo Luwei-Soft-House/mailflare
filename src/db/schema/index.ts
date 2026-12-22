@@ -267,6 +267,25 @@ export const gmailLinks = sqliteTable(
 	],
 );
 
+/**
+ * Present when the link was authorised by the person's own Google sign-in (OAuth through the
+ * Luwei Flow client) instead of the service account. `refresh_token` is AES-GCM ciphertext
+ * (src/lib/gmail/oauth-utils.ts); the row goes with the link and is never backed up.
+ */
+export const gmailOauthTokens = sqliteTable("gmail_oauth_tokens", {
+	linkId: text("link_id")
+		.primaryKey()
+		.references(() => gmailLinks.id, { onDelete: "cascade" }),
+	refreshToken: text("refresh_token").notNull(),
+	scope: text("scope").notNull().default(""),
+	createdAt: timestamp("created_at")
+		.notNull()
+		.$defaultFn(() => new Date()),
+	updatedAt: timestamp("updated_at")
+		.notNull()
+		.$defaultFn(() => new Date()),
+});
+
 export const contacts = sqliteTable(
 	"contacts",
 	{

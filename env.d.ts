@@ -75,6 +75,8 @@ interface CloudflareEnv {
 	LUWEI_FLOW_ACCESS_URL?: string;
 	/** Chave deste produto no Luwei Flow (segredo do Worker, 32+ caracteres). Sem ela a entrada fica desligada. */
 	LUWEI_FLOW_ACCESS_KEY?: string;
+	/** Função `produto-google` do Luwei Flow (https): consentimento, troca e renovação da conta Google; ver docs/google-oauth.md. */
+	LUWEI_FLOW_GOOGLE_URL?: string;
 	GITHUB_UPDATE_TOKEN?: string;
 	GITHUB_UPDATE_REF?: string;
 	GITHUB_UPDATE_REPO?: string;

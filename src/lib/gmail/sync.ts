@@ -9,6 +9,7 @@ import type { ImportedGmailMessage } from "@/lib/import/gmail-import-types";
 import { describeImportError, importGmailMessage } from "@/lib/import/service";
 import { getMailboxNotificationUserIds, notifyUsersOfNewMessage } from "@/lib/realtime/utils";
 import { GmailClient, isHistoryExpiredError, isPermanentGmailError } from "./api";
+import { gmailClientForLink, isGoogleOAuthConfigured } from "./oauth";
 import { base64UrlDecode } from "./auth-utils";
 import type { GmailLabel, GmailLocalState, GmailQueueMessage, GmailSyncCursor, GmailSyncWork } from "./gmail-types";
 import {
@@ -106,7 +107,7 @@ export async function runScheduledGmailSync(env: CloudflareEnv, now = new Date()
 		if (isMissingTableError(error)) return;
 		throw error;
 	}
-	if (!links.length || !(env as { GOOGLE_SERVICE_ACCOUNT_JSON?: string }).GOOGLE_SERVICE_ACCOUNT_JSON) return;
+	if (!links.length || (!(env as { GOOGLE_SERVICE_ACCOUNT_JSON?: string }).GOOGLE_SERVICE_ACCOUNT_JSON && !isGoogleOAuthConfigured(env))) return;
 	for (const link of links) {
 		const step = await claimGmailSync(env, link.id, now);
 		if (step) await enqueueGmailSync(env, link.id, step);
@@ -401,7 +402,7 @@ export async function runGmailSyncChunk(env: CloudflareEnv, linkId: string, step
 		const context: SyncContext = {
 			env,
 			db,
-			client: GmailClient.fromEnv(env, link.googleEmail),
+			client: await gmailClientForLink(env, link),
 			link,
 			ownerUserId: row.ownerUserId,
 			labels: null,
@@ -489,7 +490,7 @@ export async function pushGmailState(env: CloudflareEnv, mailboxId: string, mess
 	if (!rows.length) return;
 	let client: GmailClient;
 	try {
-		client = GmailClient.fromEnv(env, link.googleEmail);
+		client = await gmailClientForLink(env, link);
 	} catch (error) {
 		console.error("Gmail state push skipped", errorText(error));
 		return;

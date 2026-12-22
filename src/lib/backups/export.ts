@@ -48,6 +48,9 @@ export const INTERNAL_TABLES = [
 	"push_subscriptions",
 	// Import jobs are transient progress records tied to staged objects that a backup does not carry.
 	"import_jobs",
+	// Google sign-in credentials are encrypted with this installation's key and stay out of
+	// backups; after a restore each person connects the account again.
+	"gmail_oauth_tokens",
 	// WebAuthn ceremonies, step-up grants and enrolment links are short-lived,
 	// single-use bearer secrets. Restoring a stale one would be useless at best
 	// and dangerous at worst, so backups deliberately omit them.

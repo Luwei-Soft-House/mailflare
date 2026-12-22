@@ -17,6 +17,7 @@ import { parseExcludedOccurrences } from "@/lib/calendar/recurrence";
 import { isMissingColumnError, isMissingTableError } from "@/lib/database-errors";
 import { newId } from "@/lib/ids";
 import { normalizeTimeZone } from "@/lib/time/utils";
+import { listGoogleOAuthLinkIds } from "@/lib/gmail/oauth";
 import { GoogleCalendarClient, isMissingEvent, isPermanentCalendarError, isSyncTokenExpired } from "./api";
 import type { GoogleCalendarCursor, GoogleCalendarEvent, GoogleCalendarLinkSummary, GoogleCalendarQueueMessage, LocalEventFields } from "./google-calendar-types";
 import { googleEventToLocal, localEventToGoogle, parseGoogleRecurrence, parseGoogleTime } from "./mapping-utils";
@@ -114,12 +115,16 @@ export async function getGoogleCalendarLink(env: CloudflareEnv, userId: string):
 export async function ensureGoogleCalendarLinks(env: CloudflareEnv, onlyUserId?: string): Promise<string[]> {
 	if (!hasServiceAccount(env)) return [];
 	const db = getDb(env);
-	const candidates = await db
-		.select({ userId: mailboxes.userId, googleEmail: gmailLinks.googleEmail, createdAt: gmailLinks.createdAt })
+	const linked = await db
+		.select({ linkId: gmailLinks.id, userId: mailboxes.userId, googleEmail: gmailLinks.googleEmail, createdAt: gmailLinks.createdAt })
 		.from(gmailLinks)
 		.innerJoin(mailboxes, eq(gmailLinks.mailboxId, mailboxes.id))
 		.where(onlyUserId ? and(eq(mailboxes.type, "personal"), eq(mailboxes.userId, onlyUserId)) : eq(mailboxes.type, "personal"))
 		.orderBy(gmailLinks.createdAt);
+	// The calendar is read through the service account; an account connected by the person's own
+	// Google sign-in granted Gmail only, so it never starts a calendar link.
+	const oauthLinks = linked.length ? await listGoogleOAuthLinkIds(env) : new Set<string>();
+	const candidates = linked.filter((candidate) => !oauthLinks.has(candidate.linkId));
 	if (!candidates.length) return [];
 	// Each person's calendar follows the first of their personal mailboxes linked to Google.
 	const preferred = new Map<string, string>();

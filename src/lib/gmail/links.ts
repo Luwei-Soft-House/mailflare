@@ -4,6 +4,8 @@ import { gmailLinks } from "@/db/schema";
 import { isMissingTableError } from "@/lib/database-errors";
 import { newId } from "@/lib/ids";
 import { GmailClient } from "./api";
+import { deleteGoogleOAuthToken, rememberGoogleAccessToken, saveGoogleOAuthToken } from "./oauth";
+import type { GoogleOAuthTokens } from "./oauth-utils";
 import type { GmailLinkSummary, GmailSyncCursor } from "./gmail-types";
 import { claimGmailSync, enqueueGmailSync, newGmailSyncStep } from "./sync";
 import { normalizeGoogleEmail, parseSyncCursor, restartCursor, serializeSyncCursor } from "./sync-utils";
@@ -43,13 +45,14 @@ export function isGmailConfigured(env: CloudflareEnv): boolean {
 }
 
 /**
- * Links a mailbox to a Google Workspace address: proves the delegation works with
- * `users.getProfile`, stores the link and queues the import of the last days of mail.
- * Linking an address again restarts its sync.
+ * Links a mailbox to a Google address: proves the access works with `users.getProfile`,
+ * stores the link and queues the import of the last days of mail. Linking an address again
+ * restarts its sync. With `oauth` the access is the person's own Google sign-in and its
+ * refresh token is stored with the link; without it, the service account with delegation.
  */
 export async function linkMailboxToGmail(
 	env: CloudflareEnv,
-	input: { mailboxId: string; googleEmail: unknown; actorUserId: string },
+	input: { mailboxId: string; googleEmail: unknown; actorUserId: string; oauth?: GoogleOAuthTokens },
 ): Promise<GmailLinkResult> {
 	const googleEmail = normalizeGoogleEmail(input.googleEmail);
 	if (!googleEmail) return { ok: false, status: 400, error: "Enter the Google Workspace address to link" };
@@ -63,7 +66,8 @@ export async function linkMailboxToGmail(
 
 	let profile: { emailAddress: string; historyId: string };
 	try {
-		profile = await GmailClient.fromEnv(env, googleEmail).getProfile();
+		const client = input.oauth ? GmailClient.withToken(async () => input.oauth!.accessToken, googleEmail) : GmailClient.fromEnv(env, googleEmail);
+		profile = await client.getProfile();
 	} catch (error) {
 		return { ok: false, status: 502, error: error instanceof Error ? error.message : "Google rejected the request" };
 	}
@@ -92,6 +96,13 @@ export async function linkMailboxToGmail(
 			.insert(gmailLinks)
 			.values({ id: newId("gml"), mailboxId: input.mailboxId, createdByUserId: input.actorUserId, createdAt: now, ...values })
 			.returning();
+	}
+	// The credential is in place before the first sync step can run.
+	if (input.oauth) {
+		await saveGoogleOAuthToken(env, row.id, input.oauth);
+		rememberGoogleAccessToken(row.id, input.oauth.accessToken, input.oauth.expiresInSeconds);
+	} else {
+		await deleteGoogleOAuthToken(env, row.id);
 	}
 	await enqueueGmailSync(env, row.id, step);
 	return { ok: true, link: toGmailLinkSummary(row) };

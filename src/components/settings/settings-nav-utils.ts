@@ -39,6 +39,10 @@ export const settingsNavSections: SettingsNavSection[] = [
 				requiresMailboxAccess: true,
 			},
 			{
+				href: "/settings/google",
+				labelKey: "settings.nav.google",
+			},
+			{
 				href: "/settings/import",
 				labelKey: "settings.nav.import",
 			},
