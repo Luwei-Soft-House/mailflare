@@ -142,8 +142,7 @@ export function parseBrokerRefresh(response: GoogleOAuthBrokerResponse): BrokerR
 
 /** A conta precisa do escopo de leitura e alteração; sem ele a sincronização falharia depois. */
 export function hasGmailScope(scope: string): boolean {
-	const granted = scope.split(/\s+/);
-	return granted.includes("https://www.googleapis.com/auth/gmail.modify") || granted.includes("https://mail.google.com/");
+	return scope.split(/\s+/).includes("https://www.googleapis.com/auth/gmail.modify");
 }
 
 /** `pessoa@dominio` em minúsculas, separado; nulo quando não é um endereço simples. */
