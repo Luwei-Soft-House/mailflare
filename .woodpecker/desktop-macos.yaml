@@ -5,11 +5,16 @@ when:
     path:
       - desktop/**
       - .woodpecker/desktop-macos.yaml
+  - event: pull_request
+    branch: main
+    repo: Luwei-Soft-House/mailflare
+    evaluate: CI_COMMIT_PULL_REQUEST == "37" && CI_COMMIT_SOURCE_BRANCH == "ci/mailflare-woodpecker-macos-unsigned"
 
 labels:
   pool: mailflare-macos
   platform: darwin/arm64
   backend: local
+  revision: ${CI_COMMIT_SHA}
 
 steps:
   - name: empacotar-macos
