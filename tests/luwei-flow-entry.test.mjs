@@ -159,6 +159,49 @@ test("conta desativada ou excluída não entra nem é vinculada", async () => {
 	assert.equal(linkOf("u2"), null);
 });
 
+function addMailbox(id, userId, address, { type = "personal", disabled = 0 } = {}) {
+	const [localPart, hostname] = address.split("@");
+	sqlite.prepare("INSERT OR IGNORE INTO domains (id, user_id, hostname, zone_id, status, created_at) VALUES (?, ?, ?, 'manual', 'active', 1)").run(`d-${hostname}`, userId, hostname);
+	sqlite.prepare("INSERT INTO mailboxes (id, user_id, domain_id, local_part, type, disabled, created_at) VALUES (?, ?, ?, ?, ?, ?, 1)").run(id, userId, `d-${hostname}`, localPart, type, disabled);
+}
+
+test("sem conta com esse login, o primeiro vínculo é pelo endereço de uma caixa pessoal", async () => {
+	addUser("u1", "pessoa@exemplo.test");
+	addMailbox("m1", "u1", "pessoa@outra.test");
+	const first = await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "pessoa@outra.test" });
+	assert.equal(first.id, "u1");
+	assert.equal(linkOf("u1"), FLOW_USER);
+	assert.equal(sqlite.prepare("SELECT count(*) AS n FROM users").get().n, 1);
+});
+
+test("a conta duplicada desativada com o mesmo login não impede o vínculo pela caixa", async () => {
+	addUser("u1", "pessoa@exemplo.test");
+	addUser("dup", "pessoa@outra.test", { disabled: 1 });
+	addMailbox("m1", "u1", "pessoa@outra.test");
+	assert.equal((await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "pessoa@outra.test" })).id, "u1");
+	assert.equal(linkOf("dup"), null);
+});
+
+test("a caixa não vincula quando a conta com o login está ativa, nem caixa compartilhada, desativada ou de dono inapto", async () => {
+	addUser("u1", "pessoa@exemplo.test");
+	addUser("u2", "dona@outra.test", { flowUserId: OTHER_FLOW_USER });
+	// O login é de uma conta ativa de outra pessoa do Flow: a caixa de u1 com o mesmo endereço não decide.
+	addMailbox("m1", "u1", "dona@outra.test");
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "dona@outra.test" }), null);
+	addMailbox("m2", "u1", "equipe@outra.test", { type: "shared" });
+	addMailbox("m3", "u1", "parada@outra.test", { disabled: 1 });
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "equipe@outra.test" }), null);
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "parada@outra.test" }), null);
+	addUser("u3", "fora@exemplo.test", { disabled: 1 });
+	addMailbox("m4", "u3", "fora@outra.test");
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "fora@outra.test" }), null);
+	// A dona da caixa já é de outra pessoa do Flow: o vínculo não troca.
+	addMailbox("m5", "u2", "segunda@outra.test");
+	assert.equal(await flow.resolveLuweiFlowUser({}, { flowUserId: FLOW_USER, verifiedEmail: "segunda@outra.test" }), null);
+	assert.equal(linkOf("u1"), null);
+	assert.equal(linkOf("u2"), OTHER_FLOW_USER);
+});
+
 test("duas pessoas do Flow não ficam com a mesma conta nem uma pessoa com duas contas", async () => {
 	addUser("u1", "pessoa@exemplo.test");
 	addUser("u2", "outra@exemplo.test");

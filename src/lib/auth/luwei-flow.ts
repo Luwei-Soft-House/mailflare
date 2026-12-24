@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
-import { users } from "@/db/schema";
+import { domains, mailboxes, users } from "@/db/schema";
 import {
 	isLuweiFlowAccessUrlAllowed,
 	LUWEI_FLOW_PRODUCT,
@@ -68,8 +68,10 @@ export async function verifyLuweiFlowSession(
 
 /**
  * A conta do Luwei Mail desta pessoa do Flow. Vale o vínculo já gravado; sem vínculo, o
- * primeiro é feito pelo e-mail confirmado no Flow, igual ao endereço de login de uma conta
- * ainda não vinculada. Nunca cria conta e nunca troca um vínculo existente.
+ * primeiro é feito pelo e-mail confirmado no Flow: igual ao endereço de login de uma conta
+ * ainda não vinculada ou, se nenhuma conta ativa tem esse login, igual ao endereço de uma
+ * caixa pessoal de uma conta ainda não vinculada. Nunca cria conta e nunca troca um vínculo
+ * existente.
  */
 export async function resolveLuweiFlowUser(
 	env: CloudflareEnv,
@@ -83,8 +85,12 @@ export async function resolveLuweiFlowUser(
 	if (linked) return usable(linked);
 	if (!identity.verifiedEmail) return null;
 
-	const [candidate] = await db.select().from(users).where(eq(users.email, identity.verifiedEmail)).limit(1);
-	if (!usable(candidate) || candidate.flowUserId) return null;
+	const [byLogin] = await db.select().from(users).where(eq(users.email, identity.verifiedEmail)).limit(1);
+	let candidate: typeof users.$inferSelect | undefined = byLogin;
+	// Só uma conta desativada ou excluída com esse login deixa a busca seguir para a caixa: uma
+	// conta ativa com o login decide sozinha, entrando ou sendo recusada.
+	if (!candidate || candidate.disabled || candidate.deletedAt) candidate = await findPersonalMailboxOwner(db, identity.verifiedEmail);
+	if (!candidate || !usable(candidate) || candidate.flowUserId) return null;
 	try {
 		// A condição `flow_user_id IS NULL` e o índice único decidem a corrida entre duas entradas.
 		await db
@@ -96,6 +102,24 @@ export async function resolveLuweiFlowUser(
 	}
 	const [after] = await db.select().from(users).where(eq(users.id, candidate.id)).limit(1);
 	return after?.flowUserId === identity.flowUserId ? usable(after) : null;
+}
+
+/**
+ * O dono da caixa pessoal cujo endereço principal é exatamente este. Quem tem o e-mail
+ * confirmado no Flow controla o endereço; caixa compartilhada, alias e endereço de "todos os
+ * domínios" não contam, porque não dizem de quem é a conta.
+ */
+async function findPersonalMailboxOwner(db: ReturnType<typeof getDb>, email: string): Promise<typeof users.$inferSelect | undefined> {
+	const at = email.lastIndexOf("@");
+	if (at <= 0) return undefined;
+	const rows = await db
+		.select({ user: users })
+		.from(mailboxes)
+		.innerJoin(domains, eq(mailboxes.domainId, domains.id))
+		.innerJoin(users, eq(mailboxes.userId, users.id))
+		.where(and(eq(mailboxes.localPart, email.slice(0, at)), eq(domains.hostname, email.slice(at + 1)), eq(mailboxes.type, "personal"), eq(mailboxes.disabled, false)))
+		.limit(2);
+	return rows.length === 1 ? rows[0].user : undefined;
 }
 
 /**

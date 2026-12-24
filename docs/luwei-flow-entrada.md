@@ -8,7 +8,7 @@ Contrato do lado do Flow: `docs/integracoes/produto-acesso.md` no repositório `
 
 1. O Flow abre `https://mail.luwei.com.br/api/auth/luwei-flow/entrada?codigo=<43 caracteres>` em nova aba. O código vale 60 segundos e uma única troca.
 2. Este servidor troca o código na função `produto-acesso` do Flow, com a chave do produto, e recebe só a identidade: identificador da pessoa no Flow, e-mail confirmado, empresa e sessão do Flow. Nenhum token do Flow chega aqui.
-3. A conta é encontrada pelo vínculo (`users.flow_user_id`). Sem vínculo, o primeiro é feito quando o e-mail confirmado no Flow é igual ao endereço de login de uma conta ativa ainda não vinculada.
+3. A conta é encontrada pelo vínculo (`users.flow_user_id`). Sem vínculo, o primeiro é feito pelo e-mail confirmado no Flow: quando é igual ao endereço de login de uma conta ativa ainda não vinculada ou, se nenhuma conta ativa tem esse login, quando é o endereço principal de uma caixa pessoal ativa de uma conta ativa ainda não vinculada (decisão de 24/12/2026). Caixa compartilhada, alias e endereço de "todos os domínios" não contam.
 4. Este pedido ainda não abre sessão nem mexe na que o navegador tem. O servidor guarda quem vai entrar num cookie httpOnly assinado (`ep_flow_entry`, 5 minutos) e leva o navegador a `/login?flow=entrada`, que mostra o nome e o endereço da conta e pede "Continuar". Se o navegador já tem outra conta aberta, a tela avisa da troca. "Cancelar" apaga a entrada pendente e deixa tudo como estava.
 5. No "Continuar" (`POST /api/auth/luwei-flow/confirmar`, só da própria origem) a tela diz qual conta mostrou e o servidor recusa se a entrada pendente já for de outra (duas entradas abertas em abas diferentes); a conta é relida, a sessão é criada e o token volta para o cliente web, que o guarda no lugar do de um login anterior. Sem isso o token antigo seguiria valendo mais que o cookie novo.
 6. A sessão criada guarda a sessão e a empresa do Flow. A cada 15 minutos de uso o servidor reconsulta o Flow:
@@ -24,6 +24,7 @@ Toda recusa leva à tela de login com um aviso genérico.
 
 - Toda entrada pede confirmação na tela (decisão de 15/12/2026). Um link de entrada aberto por engano ou mandado por outra pessoa não troca a conta do navegador sem que a conta apareça e seja aceita.
 - Não cria conta. Quem não tem conta no Luwei Mail não entra pelo Flow.
+- Quem usa no Flow um e-mail diferente do login do Mail entra na própria conta quando esse e-mail é o endereço de uma caixa pessoal dela. Não é preciso criar uma segunda conta com o e-mail do Flow; uma segunda conta já criada e depois desativada não impede o vínculo pela caixa.
 - Não troca vínculo. Conta já vinculada a outra pessoa do Flow é recusada.
 - Conta desativada ou excluída não entra.
 - Segundo fator: a entrada pelo Flow não pede chave de acesso nem código, mesmo em conta que exige segundo fator no login por senha (decisão de 15/12/2026). Quem controla a sessão do Flow de uma pessoa lê o e-mail dela.
