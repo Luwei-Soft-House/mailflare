@@ -21,6 +21,6 @@ steps:
       - npm ci --no-audit --no-fund
       - npm run check
       - npm run dist:mac -- -c.mac.identity=null -c.mac.notarize=false -c.dmg.sign=false
-      - /usr/bin/lipo -verify_arch arm64 x86_64 "dist/mac-universal/Luwei Mail.app/Contents/MacOS/Luwei Mail"
+      - /usr/bin/lipo "dist/mac-universal/Luwei Mail.app/Contents/MacOS/Luwei Mail" -verify_arch arm64 x86_64
       - /usr/bin/hdiutil verify dist/*-mac-universal.dmg
       - /usr/bin/unzip -tq dist/*-mac-universal.zip
