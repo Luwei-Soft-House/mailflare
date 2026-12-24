@@ -1,0 +1,26 @@
+when:
+  - event: push
+    branch: main
+    repo: Luwei-Soft-House/mailflare
+    path:
+      - desktop/**
+      - .woodpecker/desktop-macos.yaml
+
+labels:
+  pool: mailflare-macos
+  platform: darwin/arm64
+  backend: local
+
+steps:
+  - name: empacotar-macos
+    image: bash
+    environment:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    commands:
+      - cd desktop
+      - npm ci --no-audit --no-fund
+      - npm run check
+      - npm run dist:mac -- -c.mac.identity=null -c.mac.notarize=false -c.dmg.sign=false
+      - /usr/bin/lipo -verify_arch arm64 x86_64 "dist/mac-universal/Luwei Mail.app/Contents/MacOS/Luwei Mail"
+      - /usr/bin/hdiutil verify dist/*-mac-universal.dmg
+      - /usr/bin/unzip -tq dist/*-mac-universal.zip
