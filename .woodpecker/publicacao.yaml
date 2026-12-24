@@ -1,0 +1,30 @@
+when:
+  - event: manual
+    branch: main
+    ref: refs/heads/main
+    repo: Luwei-Soft-House/mailflare
+
+labels:
+  pool: mailflare-ci
+
+concurrency:
+  group: publicacao-producao
+  limit: 1
+
+steps:
+  - name: preparar-worker
+    image: node:22-bookworm
+    commands:
+      - bash .woodpecker/confirmar-publicacao.sh
+      - npm ci
+      - npm run build
+      - npm run deploy:worker -- --dry-run
+
+  - name: publicar-worker
+    image: node:22-bookworm
+    environment:
+      CLOUDFLARE_ACCOUNT_ID: 33f952c97154d6497a9ec998c490d3d6
+      CLOUDFLARE_API_TOKEN:
+        from_secret: mailflare_workers_deploy_token
+    commands:
+      - bash .woodpecker/publicar-worker.sh

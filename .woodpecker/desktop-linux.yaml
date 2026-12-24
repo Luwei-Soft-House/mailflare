@@ -1,0 +1,21 @@
+when:
+  - event: pull_request
+    branch: main
+    repo: Luwei-Soft-House/mailflare
+    path:
+      - desktop/**
+      - .woodpecker/desktop-linux.yaml
+
+labels:
+  pool: mailflare-ci
+
+steps:
+  - name: empacotar-linux
+    image: ghcr.io/electron-userland/builder:22@sha256:d53285643058265e425be191a25c94cbccb902842ab1c1eb7b77dc11ce1fdd69
+    environment:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    commands:
+      - cd desktop
+      - npm ci --no-audit --no-fund
+      - npm run check
+      - npm run dist:linux

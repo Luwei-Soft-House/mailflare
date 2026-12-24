@@ -1,0 +1,21 @@
+when:
+  - event: pull_request
+    branch: main
+    repo: Luwei-Soft-House/mailflare
+    path:
+      - desktop/**
+      - .woodpecker/desktop-win.yaml
+
+labels:
+  pool: mailflare-ci
+
+steps:
+  - name: empacotar-win
+    image: ghcr.io/electron-userland/builder:22-wine@sha256:5be05093b6bc6cfca3b1d099fcc2e0f591abe044d749b43f3de65f9c7813c9d6
+    environment:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    commands:
+      - cd desktop
+      - npm ci --no-audit --no-fund
+      - npm run check
+      - npm run dist:win
