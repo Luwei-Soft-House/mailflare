@@ -1,0 +1,19 @@
+when:
+  - event: [pull_request, push]
+    branch: main
+    repo: Luwei-Soft-House/mailflare
+
+labels:
+  pool: mailflare-ci
+
+steps:
+  - name: validar-worker
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npm run db:bundle
+      - npm run lint
+      - npx --no-install tsc --noEmit
+      - node --test tests/*.test.mjs
+      - npm run build
+      - npm run deploy:worker -- --dry-run

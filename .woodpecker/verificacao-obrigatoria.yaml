@@ -1,0 +1,19 @@
+when:
+  - event: [pull_request, push]
+    branch: main
+    status: [success]
+    repo: Luwei-Soft-House/mailflare
+
+depends_on:
+  - validacao
+
+skip_clone: true
+
+labels:
+  pool: mailflare-ci
+
+steps:
+  - name: consolidar-ci
+    image: alpine:3.20
+    commands:
+      - echo "Verificações obrigatórias do Mailflare aprovadas."
