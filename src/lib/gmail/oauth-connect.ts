@@ -89,7 +89,6 @@ export async function connectGoogleAccount(env: CloudflareEnv, user: { id: strin
 						routingStatus: EXTERNAL_ACCOUNT_ROUTING_STATUS,
 						sendingProvider: "none",
 						receivingProvider: "none",
-						dnsSkipped: true,
 					})
 					.onConflictDoNothing();
 				// Outra conexão simultânea pode ter criado o mesmo domínio.
