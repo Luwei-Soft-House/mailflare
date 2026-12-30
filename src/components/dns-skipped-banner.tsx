@@ -7,15 +7,16 @@ import { authFetch } from "@/lib/auth/client";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
+import { needsDnsSetup } from "./dns-skipped-utils";
 
-type SkippedDomain = { id: string; hostname: string; dnsSkipped?: boolean };
+type SkippedDomain = { id: string; hostname: string; dnsSkipped?: boolean; routingStatus?: string | null };
 
 async function fetchSkippedDomains(): Promise<SkippedDomain[] | null> {
 	try {
 		const res = await authFetch("/api/domains", { redirectOnUnauthorized: false });
 		if (!res.ok) return null;
 		const data = (await res.json()) as { domains?: SkippedDomain[] };
-		return (data.domains ?? []).filter((domain) => domain.dnsSkipped);
+		return (data.domains ?? []).filter(needsDnsSetup);
 	} catch {
 		// The banner is advisory; a failed read just hides it.
 		return null;

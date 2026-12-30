@@ -183,7 +183,7 @@ test("connecting a Gmail account creates the person's own mailbox, synced with t
 
 	// The external domain neither receives nor sends, and belongs to the primary admin.
 	assert.deepEqual(all("SELECT user_id, zone_id, status, sending_provider, receiving_provider, routing_enabled, dns_skipped FROM domains WHERE hostname = 'gmail.com'"), [
-		{ user_id: "admin", zone_id: "manual", status: "pending", sending_provider: "none", receiving_provider: "none", routing_enabled: 0, dns_skipped: 1 },
+		{ user_id: "admin", zone_id: "manual", status: "pending", sending_provider: "none", receiving_provider: "none", routing_enabled: 0, dns_skipped: 0 },
 	]);
 	const [mailbox] = all("SELECT m.id, m.user_id, m.local_part, m.type, m.use_all_domains FROM mailboxes m JOIN domains d ON d.id = m.domain_id WHERE d.hostname = 'gmail.com'");
 	assert.deepEqual({ ...mailbox, id: undefined }, { id: undefined, user_id: "u1", local_part: "ana.pessoal", type: "personal", use_all_domains: 0 });
