@@ -66,10 +66,13 @@ Cada domínio do Workspace (`softzenit.com.br`, `redeconsmed.com.br`, `consmedaj
 
 O Worker lê a chave do secret `GOOGLE_SERVICE_ACCOUNT_JSON` (o conteúdo inteiro do arquivo JSON).
 
-O deploy é feito somente pelo `.github/workflows/publicacao.yml`. Para enviar o secret:
+O deploy não envia segredos ao Worker. Cadastre direto na Cloudflare, a partir do arquivo da chave:
 
-1. No GitHub, em **Settings → Secrets and variables → Actions** do repositório, crie o secret **`GOOGLE_SERVICE_ACCOUNT_JSON`** e cole o conteúdo do arquivo JSON.
-2. Rode o workflow **Publicação** (push em `main` ou execução manual). O passo **Secrets de runtime** envia o `GOOGLE_SERVICE_ACCOUNT_JSON` ao Worker junto dos demais secrets; sem o secret no GitHub, o passo segue sem ele.
+```bash
+npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON --name mailflare < chave.json
+```
+
+Também dá para colar o conteúdo no painel da Cloudflare, nos segredos do Worker `mailflare`. O segredo vale na hora, sem nova publicação, e é preservado nos próximos deploys. Apague o arquivo local depois.
 
 No modo Node (self-hosted), defina a variável de ambiente `GOOGLE_SERVICE_ACCOUNT_JSON` com o mesmo conteúdo.
 
@@ -116,7 +119,7 @@ Cada pessoa que tem uma caixa **pessoal** vinculada ao Gmail passa a ter a agend
 
 | Mensagem | Causa provável |
 | --- | --- |
-| `GOOGLE_SERVICE_ACCOUNT_JSON is not configured` | O secret não chegou ao Worker. Confira o secret no GitHub e rode a publicação. |
+| `GOOGLE_SERVICE_ACCOUNT_JSON is not configured` | O secret não chegou ao Worker. Confira se ele aparece em `npx wrangler secret list --name mailflare` e cadastre-o conforme o passo 4. |
 | `Google refused the service account: authorise its Client ID…` (`unauthorized_client`) | O Client ID não foi autorizado na delegação em todo o domínio, o escopo está diferente de `gmail.modify` ou a liberação ainda não propagou. |
 | `Google refused the impersonation (invalid_grant)` | O endereço não existe no Workspace, está suspenso ou pertence a outra organização sem delegação. |
 | `Gmail API: Gmail API has not been used in project…` | A Gmail API não foi ativada no projeto da conta de serviço. |

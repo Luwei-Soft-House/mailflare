@@ -51,7 +51,7 @@ select public.produto_acesso_configurar('luwei-mail', 'https://mail.luwei.com.br
 A migration `0093_luwei_flow_entry` (colunas novas em `users` e `sessions`) tem de estar aplicada no banco **antes** de o código novo entrar no ar: toda leitura de sessão passa a citar as colunas novas, e sem elas ninguém entra, nem para aplicar a migration pela tela de administração. Ordem:
 
 1. `npm run db:migrate:remote` (só acrescenta colunas; o código antigo as ignora);
-2. integrar em `main`, que publica o Worker;
+2. integrar em `main` e publicar o Worker pelo Woodpecker (o merge sozinho não publica; ver [luwei-mail.md](luwei-mail.md#deploy));
 3. `wrangler secret put LUWEI_FLOW_ACCESS_KEY` e o cadastro no Flow.
 
 ## Reversão

@@ -30,6 +30,8 @@ There is no test script in `package.json`; the checks under `tests/` are `node:t
 
 `npm run deploy` builds with vinext and uploads with Wrangler. The Cloudflare Vite plugin generates `dist/server/wrangler.json` and redirects Wrangler to it, preserving the custom `worker.ts` entrypoint.
 
+Production (mail.luwei.com.br) is deployed only by a manual Woodpecker pipeline on `main`; merging does not deploy. See "Deploy" in `docs/luwei-mail.md`.
+
 ## Architecture
 
 Next.js App Router APIs running on Cloudflare Workers via vinext. Drizzle ORM over D1 by default (or PostgreSQL, MySQL, libSQL via `DATABASE_URL`), R2 for raw MIME, attachments, and record backups, Queues for async mail processing, a Durable Object for realtime, and a cron trigger for scheduled backups.

@@ -1,7 +1,9 @@
 name: Publicação
 
-# Única via de deploy do Luwei Mail (https://mail.luwei.com.br): Worker "mailflare"
-# na conta Cloudflare da Luwei. Roda a cada push em main ou manualmente.
+# Legado: o deploy do Luwei Mail (https://mail.luwei.com.br) é feito pelo Woodpecker, com
+# disparo manual (.woodpecker/publicacao.yaml, docs/luwei-mail.md). Este workflow está
+# parado porque o GitHub Actions está desativado no repositório; se for reativado, ele volta
+# a publicar a cada push em main.
 
 on:
   push:
