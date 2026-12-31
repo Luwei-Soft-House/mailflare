@@ -2,6 +2,7 @@ import type {
 	CfDnsRecord,
 	CfEmailRoutingRule,
 	CfEmailRoutingRuleChange,
+	CfEmailRoutingSettings,
 	CfResponse,
 	CfSendingSubdomain,
 } from "@/lib/cloudflare-api.types";
@@ -66,20 +67,15 @@ export async function findZoneByHostname(
 	return null;
 }
 
+/**
+ * The records Email Routing needs on the zone, whether or not they exist and even while it is
+ * off. What is wrong with the zone comes in the `errors` of `getEmailRoutingSettings`.
+ */
 export async function getEmailRoutingDns(
 	env: CloudflareEnv,
 	zoneId: string,
-): Promise<{ records: CfDnsRecord[]; missing: CfDnsRecord[] }> {
-	const result = await cfRequest<{
-		record?: CfDnsRecord[];
-		errors?: { missing?: CfDnsRecord }[];
-	}>(env, `/zones/${zoneId}/email/routing/dns`);
-	return {
-		records: result.record ?? [],
-		missing: (result.errors ?? [])
-			.map((e) => e.missing)
-			.filter(Boolean) as CfDnsRecord[],
-	};
+): Promise<CfDnsRecord[]> {
+	return cfRequest<CfDnsRecord[]>(env, `/zones/${zoneId}/email/routing/dns`);
 }
 
 export async function enableEmailRouting(
@@ -155,7 +151,7 @@ export async function getEmailRoutingSettings(
 	env: CloudflareEnv,
 	zoneId: string,
 ) {
-	return cfRequest<{ enabled?: boolean; status?: string; name?: string }>(
+	return cfRequest<CfEmailRoutingSettings>(
 		env,
 		`/zones/${zoneId}/email/routing`,
 	);

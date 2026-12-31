@@ -20,7 +20,6 @@ export type DomainDnsAudit = {
 };
 
 type AuditInput = {
-	routing: { records: CfDnsRecord[]; missing: CfDnsRecord[] };
 	sending: CfDnsRecord[];
 	dkimSelector?: string;
 };
@@ -79,14 +78,14 @@ export async function auditDomainDns(
 	view: AuditInput,
 	sendingProvider?: string,
 ): Promise<DomainDnsAudit> {
-	const expected = [...view.routing.records, ...view.routing.missing, ...view.sending];
 	// Cloudflare reports the selector it signs with, which is more reliable than
-	// guessing from the subdomain's DNS records (whose names may be relative).
+	// guessing from the subdomain's DNS records (whose names may be relative). Email Routing's
+	// own DKIM key is left out on purpose: it signs forwarded mail, not what this domain sends.
 	const dkimName =
 		(view.dkimSelector
 			? `${view.dkimSelector}._domainkey.${hostname}`
 			: undefined) ??
-		expected.find((record) => isTxt(record) && /_domainkey/i.test(record.name ?? ""))?.name ??
+		view.sending.find((record) => isTxt(record) && /_domainkey/i.test(record.name ?? ""))?.name ??
 		(sendingProvider === "resend" ? `resend._domainkey.${hostname}` : undefined);
 
 	const [mx, spf, dmarc] = await Promise.all([
