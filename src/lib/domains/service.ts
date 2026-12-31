@@ -15,6 +15,7 @@ import {
 import { deleteEmailRoutingRulesForDomain } from "@/lib/domains/cloudflare-cleanup";
 import { isManualZone, provisionDomainOnCloudflare } from "@/lib/domains/provision";
 import { getManualDomainDns } from "@/lib/domains/manual-dns";
+import { getRoutingDnsState } from "@/lib/domains/routing-dns-utils";
 import { rollbackDomainProvisioning } from "@/lib/domains/rollback";
 import type { DomainProvisioningChanges } from "@/lib/domains/types";
 import { findSendingSubdomain } from "@/lib/domains/sending-status";
@@ -164,7 +165,7 @@ export async function getDomainDns(
 	// which goes stale when sending is enabled outside Mailflare (or when the row
 	// was written before the subdomain existed). A missing Email Sending permission
 	// must not take down the routing/DNS view, so a failed list degrades to none.
-	const [routingDns, routingSettings, sendingSubdomains] = await Promise.all([
+	const [neededRoutingDns, routingSettings, sendingSubdomains] = await Promise.all([
 		getEmailRoutingDns(env, domain.zoneId),
 		getEmailRoutingSettings(env, domain.zoneId),
 		listSendingSubdomains(env, domain.zoneId).catch((error) => {
@@ -184,8 +185,7 @@ export async function getDomainDns(
 	}
 	return {
 		routing: {
-			records: routingDns.records,
-			missing: routingDns.missing,
+			...getRoutingDnsState(domain.hostname, neededRoutingDns, routingSettings),
 			status: routingSettings.status,
 		},
 		sending,

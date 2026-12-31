@@ -76,6 +76,8 @@ export default function DomainItemCard({
 }: DomainItemCardProps) {
   const { t } = useLanguage();
   const auth = dns?.auth;
+  // Manual zones always list their records as missing, so only a Cloudflare zone can contradict the flag.
+  const routingOk = item.routingEnabled && (item.zoneId === "manual" || dns?.routing.configured !== false);
 
   return (
     <ListRow className="group relative flex-col items-stretch gap-3 max-md:rounded-none max-md:border-b max-md:border-neutral-100 max-md:px-0 max-md:py-4 max-md:last:border-b-0">
@@ -109,7 +111,7 @@ export default function DomainItemCard({
                 variant={item.routingEnabled ? "outline" : "secondary"}
                 className={cn("gap-1", !item.routingEnabled && "opacity-50")}
               >
-                <StatusIcon ok={item.routingEnabled} className="h-3 w-3" />
+                <StatusIcon ok={routingOk} className="h-3 w-3" />
                 {t("domains.badge.routing")}
               </Badge>
             ) : item.receivingProvider === "none" ? (

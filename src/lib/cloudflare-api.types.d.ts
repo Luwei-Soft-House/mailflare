@@ -52,6 +52,14 @@ export type CfEmailRoutingRule = {
 	tag?: string;
 };
 
+export type CfEmailRoutingSettings = {
+	enabled?: boolean;
+	status?: string;
+	name?: string;
+	/** Present while the zone is misconfigured, e.g. `spf.missing` or `spf.foreign`. */
+	errors?: { code?: string; missing?: CfDnsRecord; existing?: CfDnsRecord }[];
+};
+
 export type CfSendingSubdomain = {
 	tag: string;
 	name: string;

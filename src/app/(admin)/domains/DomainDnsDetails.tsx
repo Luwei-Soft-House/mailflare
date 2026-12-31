@@ -38,7 +38,7 @@ export default function DomainDnsDetails({
 	const routingLabel = routingOk
 		? t("domains.routingConfigured")
 		: dns.routing.missing.length > 0
-			? t("domains.recordsMissing", { count: dns.routing.missing.length })
+			? `${t("domains.recordsMissing", { count: dns.routing.missing.length })}: ${dns.routing.missing.map((record) => `${record.type} ${record.content}`).join(", ")}`
 			: t("domains.noRoutingRecords");
 
 	const auditRow = (record: DnsAuthRecord) => {
