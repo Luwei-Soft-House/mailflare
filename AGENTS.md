@@ -1,5 +1,9 @@
 # Repository agent instructions
 
+## Production deploys
+
+Production (mail.luwei.com.br) is deployed only by a manual Woodpecker pipeline on `main`; merging does not deploy, and GitHub Actions is disabled in this repository. Never run `npm run deploy` against production by hand. See "Deploy" in `docs/luwei-mail.md`.
+
 ## Database schema changes: update every dialect
 
 Mailflare runs on SQLite/D1, PostgreSQL and MySQL from one schema file. Any change to `src/db/schema/index.ts` (table, column, index, default) **must ship a migration for all three dialects in the same change**:

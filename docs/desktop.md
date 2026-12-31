@@ -1,6 +1,6 @@
 # Luwei Mail desktop (macOS, Windows, Linux)
 
-App instalável que abre o **https://mail.luwei.com.br** numa janela própria. Código em `desktop/` (Electron), publicação em `.github/workflows/desktop.yml`.
+App instalável que abre o **https://mail.luwei.com.br** numa janela própria. Código em `desktop/` (Electron).
 
 ## Links para a equipe
 
@@ -11,7 +11,7 @@ A versão, a data e o tamanho de cada instalador vêm do `latest*.yml` da Releas
 
 ## Por que é igual ao web
 
-A interface **é** o web app de produção, carregado ao vivo — não existe uma segunda cópia da UI. Login (e-mail e senha, MFA, chave de acesso), caixas, agenda, drive e configurações são exatamente os do navegador, e todo deploy de `publicacao.yml` chega ao desktop na hora, sem nova versão do app.
+A interface **é** o web app de produção, carregado ao vivo — não existe uma segunda cópia da UI. Login (e-mail e senha, MFA, chave de acesso), caixas, agenda, drive e configurações são exatamente os do navegador, e todo deploy do Worker ([luwei-mail.md](luwei-mail.md#deploy)) chega ao desktop na hora, sem nova versão do app.
 
 O que o app acrescenta ao navegador:
 
@@ -33,6 +33,8 @@ Há duas camadas:
 O atualizador lê a Release marcada como **Latest** do repositório `Luwei-Soft-House/mailflare`. Não publique outras Releases marcadas como Latest aqui, senão os apps deixam de achar os arquivos `latest*.yml`.
 
 ## Publicar uma versão do app
+
+> **A publicação automática está parada.** O fluxo abaixo é o de `.github/workflows/desktop.yml`, e o GitHub Actions está desativado neste repositório: criar a tag não gera instaladores nem Release. Os pipelines `.woodpecker/desktop-*.yaml` só testam o empacotamento, sem assinar nem publicar. Até existir um substituto, a Release é criada à mão: monte-a como rascunho, anexe todos os instaladores e os arquivos `latest*.yml` e só então a marque como Latest.
 
 1. PR subindo `version` em `desktop/package.json` (ex.: `1.0.1`).
 2. Após o merge em `main`, crie a tag `desktop-v1.0.1` no commit do merge (ou rode o workflow **App desktop** manualmente informando `1.0.1`).

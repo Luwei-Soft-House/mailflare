@@ -9,16 +9,41 @@ Endereço: **https://mail.luwei.com.br** · Worker `mailflare` · conta Cloudfla
 | Worker | `mailflare` (Custom Domain `mail.luwei.com.br`) |
 | D1 | `luwei-mail` (`baeaea86-986d-442d-a751-d2d0125bc329`) |
 | R2 | `luwei-mail-raw` |
-| Filas | `mailflare-inbound`, `mailflare-outbound`, `mailflare-agent` (criadas pelo pipeline) |
+| Filas | `mailflare-inbound`, `mailflare-outbound`, `mailflare-agent` (precisam existir antes do deploy) |
 
-Deploy: exclusivamente `.github/workflows/publicacao.yml` (push em `main` ou execução manual). O workflow de atualização automática do upstream (`deploy-update.yml`) foi removido: ele substituiria a árvore inteira pelo upstream e apagaria a identidade Luwei.
+## Deploy
 
-Secrets do GitHub Actions:
+O deploy é feito pelo Woodpecker (https://actions.luwei.com.br), com disparo **manual**. **O merge em `main` não publica.** O GitHub Actions está desativado neste repositório; `.github/workflows/publicacao.yml` ficou como legado e não é a via de deploy.
 
-| Secret | Obrigatório | Uso |
+| Pipeline | Quando roda | O que faz |
 | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | sim | deploy (Workers, D1, R2, Queues, Custom Domains) |
-| `MAILFLARE_CF_TOKEN` | recomendado | `CF_TOKEN` do app: DNS Edit, Zone Read, Zone Settings Edit e Email Routing Rules Edit na zona `luwei.com.br`. Sem ele o pipeline reutiliza o token de deploy e emite aviso. |
+| `.woodpecker/validacao.yaml` | PR e push em `main` | lint, tipos, testes, build e simulação do deploy |
+| `.woodpecker/verificacao-obrigatoria.yaml` | depois da validação | status agregado `ci/woodpecker/pr/verificacao-obrigatoria` na PR |
+| `.woodpecker/publicacao.yaml` | manual, só em `main` | publica o Worker em produção |
+
+Para publicar:
+
+1. Faça o merge e espere a validação do push em `main` ficar verde. A publicação refaz o build, mas **não** repete lint, tipos e testes.
+2. Anote a versão ativa do Worker, para um eventual rollback: `npx wrangler deployments list --name mailflare`.
+3. No Woodpecker, dispare um pipeline manual do repositório na branch `main`, com a variável `MAILFLARE_DEPLOY_SHA` igual ao SHA completo aprovado. A publicação para se o SHA não for o commit atual da `main`.
+4. Confira a versão publicada (`Current Version ID` no log) e teste a mudança em https://mail.luwei.com.br. O pipeline só confirma que `/setup` responde.
+
+O pipeline não aplica migrations do D1 nem cria filas: ele para se faltar uma das três filas. Quando houver migration, siga a ordem descrita na documentação da mudança.
+
+Rollback: `npx wrangler rollback <version-id> --name mailflare`. Ele volta o código do Worker, não o banco.
+
+O workflow de atualização automática do upstream (`deploy-update.yml`) foi removido: ele substituiria a árvore inteira pelo upstream e apagaria a identidade Luwei.
+
+### Segredos
+
+O segredo de deploy fica no Woodpecker: `mailflare_workers_deploy_token`, liberado só para pipelines manuais.
+
+Os segredos de runtime ficam no Worker. A publicação os preserva, mas **não os envia nem atualiza**. Para criar ou trocar um deles, use `npx wrangler secret put <NOME> --name mailflare` (vale na hora, sem novo deploy) ou o painel da Cloudflare.
+
+| Segredo do Worker | Obrigatório | Uso |
+| --- | --- | --- |
+| `CF_TOKEN` | sim | DNS Edit, Zone Read, Zone Settings Edit e Email Routing Rules Edit na zona `luwei.com.br` |
+| `LUWEI_FLOW_ACCESS_KEY` | para a entrada pelo Flow e contas Google | chave do produto no Luwei Flow (ver [luwei-flow-entrada.md](luwei-flow-entrada.md) e [google-oauth.md](google-oauth.md)) |
 | `RESEND_API_KEY` | opcional | também pode ser cadastrado em Admin → Domínios → Resend |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | opcional | chave JSON da conta de serviço Google com delegação em todo o domínio, para caixas vinculadas ao Gmail (ver [google-workspace.md](google-workspace.md)) |
 
