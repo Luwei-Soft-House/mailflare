@@ -1,13 +1,11 @@
 name: Publicação
 
 # Legado: o deploy do Luwei Mail (https://mail.luwei.com.br) é feito pelo Woodpecker, com
-# disparo manual (.woodpecker/publicacao.yaml, docs/luwei-mail.md). Este workflow está
-# parado porque o GitHub Actions está desativado no repositório; se for reativado, ele volta
-# a publicar a cada push em main.
+# disparo manual (.woodpecker/publicacao.yaml, docs/luwei-mail.md). O GitHub Actions
+# está desativado no repositório; se for reativado, este workflow só roda por disparo manual,
+# nunca por push.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
