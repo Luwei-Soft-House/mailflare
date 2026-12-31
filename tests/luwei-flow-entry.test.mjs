@@ -398,27 +398,50 @@ test("conexão em tempo real com prazo vencido é fechada em vez de receber o av
 	assert.deepEqual(emDia.sent.slice(1), ["pong"]);
 });
 
-test("o WebSocket federado ocioso fecha sozinho ao vencer o prazo", { timeout: 2_000 }, async () => {
+test("temporizador adiantado reagenda o fechamento em vez de deixar a conexão vencida aberta", (t) => {
+	// O setTimeout do Node pode disparar 1 ms antes do que o Date.now() marca.
+	const timers = [];
+	let now = 1_000;
+	t.mock.method(Date, "now", () => now);
+	t.mock.method(globalThis, "setTimeout", (run, delay) => {
+		timers.push({ run, delay });
+		return { unref() {} };
+	});
+	const registry = new realtime.RealtimeHubRegistry();
+	const closed = [];
+	registry.attach("u1", { on() {}, close: (code) => closed.push(code) }, 1_075);
+	assert.deepEqual(timers.map((timer) => timer.delay), [75]);
+
+	now = 1_074;
+	timers[0].run();
+	assert.deepEqual(closed, []);
+	assert.deepEqual(timers.map((timer) => timer.delay), [75, 1]);
+
+	now = 1_075;
+	timers[1].run();
+	assert.deepEqual(closed, [4401]);
+	assert.equal(timers.length, 2);
+});
+
+test("o WebSocket federado ocioso fecha sozinho ao vencer o prazo", { timeout: 2_000 }, async (t) => {
 	const { WebSocket, WebSocketServer } = await import("ws");
 	const { once } = await import("node:events");
 	const registry = new realtime.RealtimeHubRegistry();
 	const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
-	try {
-		await once(server, "listening");
-		server.on("connection", (socket) => registry.attach("u1", socket, Date.now() + 75));
-		const browser = new WebSocket(`ws://127.0.0.1:${server.address().port}`);
-		try {
-			const closed = once(browser, "close");
-			await once(browser, "open");
-			const [code] = await closed;
-			assert.equal(code, 4401);
-		} finally {
-			browser.terminate();
-		}
-	} finally {
+	// No `after`, e não em `finally`: ao estourar o tempo o corpo do teste nunca retoma, e o
+	// servidor aberto prenderia o processo inteiro.
+	t.after(async () => {
 		for (const socket of server.clients) socket.terminate();
 		await new Promise((resolve) => server.close(resolve));
-	}
+	});
+	await once(server, "listening");
+	server.on("connection", (socket) => registry.attach("u1", socket, Date.now() + 75));
+	const browser = new WebSocket(`ws://127.0.0.1:${server.address().port}`);
+	t.after(() => browser.terminate());
+	const closed = once(browser, "close");
+	await once(browser, "open");
+	const [code] = await closed;
+	assert.equal(code, 4401);
 });
 
 test("somente a entrada pendente com autorização assinada pode concluir automaticamente", async () => {

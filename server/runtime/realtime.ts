@@ -33,8 +33,15 @@ export class RealtimeHubRegistry {
 		let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 		if (until !== null) {
 			this.deadlines.set(socket, until);
-			expiryTimer = setTimeout(() => this.closeIfOverdue(socket), Math.max(0, until - Date.now()));
-			expiryTimer.unref();
+			// O temporizador pode disparar 1 ms antes do prazo; sem reagendar, a conexão ociosa
+			// ficaria aberta depois de vencida.
+			const scheduleClose = () => {
+				expiryTimer = setTimeout(() => {
+					if (!this.closeIfOverdue(socket)) scheduleClose();
+				}, Math.max(0, until - Date.now()));
+				expiryTimer.unref();
+			};
+			scheduleClose();
 		}
 		socket.on("message", (data) => {
 			if (this.closeIfOverdue(socket)) return;
